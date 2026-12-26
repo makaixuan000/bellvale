@@ -1,0 +1,121 @@
+@media (orientation:portrait) and (max-width:950px) {
+  body {font-size:clamp(14px,3.8vw,18px)}
+  button {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  #game {
+    --hud:clamp(88px,14dvh,126px);
+    --banner:clamp(44px,7dvh,62px);
+    --board:min(59vw,35dvh);
+    --sky:clamp(0px,60dvh - 103vw,10dvh);
+    inset:0;width:100vw;height:100dvh;transform:none!important;
+    background:#103234 url(assets/cover.webp) left var(--sky)/auto min(126vw,80dvh) no-repeat;
+  }
+  #page {
+    display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+    gap:4dvh;padding-bottom:max(4dvh,env(safe-area-inset-bottom));
+    background:linear-gradient(#103234 var(--sky),transparent calc(var(--sky) + 11dvh),transparent 49dvh,#103234 calc(var(--sky) + min(126vw,80dvh)),#0a1d28);
+  }
+  .brand {left:2%;top:2dvh;width:96%}
+  .brand h1 {
+    font-size:min(15.5vw,9.6dvh,95px);letter-spacing:1px;-webkit-text-stroke:.12em #592716;
+    text-shadow:0 -.03em #ffffc6,0 .05em #cd6b22,0 .1em #471e16,0 .15em .1em #16232e80;
+  }
+  .brand span {font-size:min(3.6vw,2dvh,20px);letter-spacing:.35em;padding:4px 22px;border-width:2px;transform:none}
+  .homeActions,.bar {position:static;width:min(83vw,450px);gap:1.8dvh}
+  .homeActions button {font-size:clamp(17px,2.5dvh,25px);min-height:clamp(46px,7dvh,74px)}
+  .homeActions .big {font-size:clamp(19px,3dvh,30px);min-height:clamp(54px,8dvh,85px);border-radius:50px}
+  .bar .actions {flex:1;gap:1.5dvh}
+  .bar .chip {width:100%;font-size:clamp(14px,2dvh,19px)}
+  .btn,.gold,.blue,.brick,.chip {padding:8px 10px 10px;min-height:42px;border-radius:13px;border-width:2px}
+  .actions,.row {gap:9px;flex-wrap:wrap}
+  .shade,#modal {display:flex;overflow:auto;overscroll-behavior:contain;padding:24px 16px}
+  .shade>div,.panel {margin:auto;width:min(100%,650px);flex:none}
+  .panel,.chapter {border-width:3px;border-radius:22px;box-shadow:0 0 0 3px #ffcf76,0 0 0 6px #512e23,0 10px 24px #07162b66}
+  .panel {padding:22px 12px}
+  .panel h2,.screenTitle {font-size:clamp(23px,6.8vw,36px);margin:4px 0 12px;letter-spacing:1px}
+  .panel .actions {margin-top:16px}
+  .actions button {flex:auto}
+  .panel p {margin:11px auto}
+  .eyebrow {font-size:.84em;letter-spacing:0}
+  .x {top:-18px;right:-12px;width:42px;height:42px;padding:0;border-radius:50%;font-size:26px}
+
+  .screenTitle {margin-bottom:22px}
+  .chapters {flex-direction:column;gap:22px}
+  .chapter {width:100%;display:grid;grid-template-columns:min(26vw,150px) 1fr;gap:8px;padding:9px 9px 13px 0}
+  .chapter .paint {height:auto;grid-row:1/4;margin:-9px 0 -13px;border:none;align-items:center}
+  .paint canvas {width:95%!important;height:auto!important;margin:26px 0 0}
+  .paint b {top:7px;left:50%;transform:translateX(-50%);padding:3px 9px;font-size:.85em;white-space:nowrap}
+  .chapter h3 {font-size:1.25em}
+  .level {margin:0;padding:8px;font-size:1em}
+  .level small {font-size:.9em}
+  .chapterActions {margin-top:21px}
+  .chapterActions .chip {order:-1;width:100%;min-height:0;text-align:center;font-size:clamp(11px,3.2vw,16px)}
+  .brief {flex-wrap:wrap;gap:8px;margin:10px 0;padding:10px 4px}
+  .brief div {font-size:.85em}
+  .brief canvas,.book canvas,.choice canvas {width:clamp(45px,13vw,72px)!important;height:auto!important;margin:0}
+  .info {font-size:1em;padding:12px;line-height:1.65}
+  .book,.help {grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));max-height:60dvh;overflow-y:auto;gap:8px;margin:12px 0}
+  .help div,.book article,.stat,.choice {font-size:inherit;min-height:0;padding:10px;border-radius:12px}
+  .book,.help {font-size:inherit}
+  .help b,.book b,.choice b,.stat b {font-size:1.15em;margin:0}
+  .book i {font-size:.87em}
+  .choice {display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;flex:1 1 100%;height:auto;text-align:left}
+  .choice canvas {grid-row:1/3}
+  .stat {padding:10px 2px;font-size:.88em}
+
+  /* The whole canvas stays visible so the existing pointer mapping remains exact. */
+  #battle {display:grid;grid-template-rows:var(--hud) var(--banner) var(--board) 1fr;background:#183331}
+  #hud,#forecast,#field,#deck {position:static;width:100%;height:100%;min-height:0}
+  #hud {grid-row:1;display:grid;grid-template-columns:1fr auto auto auto;gap:5px;padding:6px 2vw 10px}
+  #hud h3 {font-size:clamp(13px,3.8vw,21px);text-align:center}
+  .meter {justify-content:center;font-size:clamp(13px,3.7vw,20px);gap:3px;padding:4px 5px;white-space:nowrap}
+  .meter canvas {width:1.35em!important;height:auto!important}
+  #hud .small {padding:5px 7px 7px;font-size:1em;min-height:36px}
+  .wave {grid-area:2/1;min-width:0;max-width:none;font-size:clamp(11px,3.3vw,17px)}
+  #clock {grid-area:1/4}
+  .track {height:8px;margin-top:4px;border-width:1px}
+  #forecast,#notice,#tip {font-size:clamp(12px,3.45vw,17px);text-align:center;white-space:normal;line-height:1.4}
+  #forecast {grid-row:2;display:grid;place-content:center;padding:0 8px;transform:none;border-radius:0;color:#ffe5a9}
+  #field {grid-row:3}
+  #notice,#tip {top:var(--hud);bottom:auto;left:50%!important;transform:translateX(-50%);width:100%;padding:5px 10px;background:#172b36;border-radius:0;border-width:1px 0;min-height:var(--banner);display:grid;place-content:center}
+  /* Trade controls take the hero row while a tower is selected. */
+  #battle:has(#pop:not([hidden])) #deck>div:not(.hand) {visibility:hidden}
+  #pop {
+    --deck-height:calc(100dvh - var(--hud) - var(--banner) - var(--board));
+    top:calc(100dvh - var(--deck-height) * .823)!important;left:50%!important;transform:translate(-50%,-50%);
+    width:min(94vw,400px);font-size:1em;padding:5px;
+  }
+  #pop .small {font-size:1em}
+  #pop .actions {margin:5px}
+  #deck {
+    grid-row:4;display:grid;grid-template: minmax(0,1fr) minmax(0,2fr) / 36% 1fr;
+    gap:1.5dvh 2vw;padding:1.6dvh 2.5vw max(2dvh,env(safe-area-inset-bottom));font-size:clamp(12px,3.5vw,18px);
+  }
+  .hero,#deck>div:last-child {width:100%;height:100%;font-size:inherit;text-align:center;min-height:0}
+  .hero canvas {max-height:min(55%,100% - 2.9em);width:auto!important;object-fit:contain}
+  .hero .track {width:90%}
+  .hero .xp {height:5px}
+  #deck .row {flex-wrap:nowrap;height:calc(100% - 22px);gap:2vw!important}
+  .deckhint {margin-top:6px;font-size:12px}
+  .hand {grid-row:2;grid-column:1/-1;display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(4,1fr);min-width:0;height:100%;gap:1.5dvh 2vw}
+  .card,.slot,.skill {width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:inherit;border-radius:12px;border-width:2px}
+  .card strong,.card span {font-size:inherit;line-height:1.22}
+  .card canvas,.slot canvas,.skill canvas {max-height:60%;max-width:94%;object-fit:contain;margin:0}
+  .card canvas {max-height:min(60%,100% - 2.8em)}
+  .card small,.skill small {display:none}
+  .card.selected,.skill.selected {transform:none;box-shadow:0 0 0 3px #fff9c1,0 0 15px #ffb812}
+  @media (max-height:630px) {
+    #deck .row {height:100%}
+    .deckhint {display:none}
+    #hud {padding:4px 1.5vw 8px;gap:3px}
+    #hud .small {padding-inline:4px}
+    #pop {padding:2px}
+    #pop .actions {margin:3px}
+  }
+  @media (max-height:550px) {
+    #game {--hud:78px;--banner:36px;--board:31dvh}
+    #hud {padding:3px 1.5vw 6px}
+    .meter {padding:2px 4px}
+    #hud .small {min-height:32px;padding-block:3px 5px}
+    #forecast,#notice {font-size:11px}
+  }
+}

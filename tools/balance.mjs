@@ -1,0 +1,151 @@
+// 只通过公开指令游玩。禁用时间跳跃、改钱、读取未来出兵表等捷径。
+import {levels} from '../src/levels.js'
+import {create, act, step, units, upgradeCost} from '../src/sim.js'
+import {pathToFileURL} from 'node:url'
+
+const modes = ['idle','casual','skilled']
+const rows = [2,1,3,0,4]
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y)
+const fmt = sec => Math.floor(sec/60) + ':' + String(Math.floor(sec%60)).padStart(2,'0')
+
+// 战术模板：受地形限制时就近换位。列号和行号都从 0 开始。
+function plan(level,s,skilled) {
+  const layout = [], reserved = new Set(level.blocked.map(a=>a.join()))
+  const add = (id,row,candidates) => {
+    const col = candidates.find(c => !reserved.has(c+','+row))
+    if (col===undefined || !s.unlocked.includes(id)) return
+    reserved.add(col+','+row)
+    layout.push({col,row,id})
+  }
+  add('mill',2,[0,1])
+  for(const row of rows){
+    add('ranger',row,[1,2,0,3])
+    if(skilled && row===1) add('mill',0,[0,1])
+    if(skilled && row===0) add('mill',4,[0,1])
+  }
+  if(!skilled) for(const r of rows) add('guard',r,[5,4,6])
+  for(const r of rows) add(s.unlocked.includes('ember') ? 'ember' : 'ranger',r,[2,3,1,0])
+  if(skilled) {
+    for(const r of [1,3]) add('coil',r,[4,3,5])
+    for(const r of rows) add('guard',r,[5,4,6])
+    for(const r of rows) add('frost',r,[3,2,1,0])
+    add('priest',2,[4,3])
+  }
+  return layout
+}
+
+function deploy(s, layout, skilled, send) {
+  const existing = layout.map(p=>s.towers.find(t=>t.row===p.row && t.col===p.col))
+  function improve(t) {
+    if(!t || !upgradeCost(t) || s.coins < upgradeCost(t)) return false
+    return send({type:'upgrade',row:t.row,col:t.col})
+  }
+  for(let i=0;i<layout.length;i++){
+    const p=layout[i], t=existing[i]
+    if(t) {
+      if(skilled && t.type==='mill' && t.tier<2 && s.time>75 && s.time<250 && improve(t)) return
+      continue
+    }
+    if(s.cd[p.id]) return
+    if(s.coins < units[p.id].cost) return
+    if(send({type:'build',...p})) return
+  }
+  for (const tier of [1,2]){
+    for(const t of existing){
+      if(!t || t.tier!==tier || t.type==='mill' || t.type==='priest' || t.type==='guard') continue
+      if(improve(t)) return
+    }
+  }
+}
+
+function fight(s,skilled,send) {
+  if(!s.mobs.length || s.hero.respawn) return
+  const h=s.hero
+  const near = s.mobs.filter(m=>dist(h,m)<1.8)
+  const target = s.mobs.reduce((best,m)=>m.x < best.x ? m : best)
+  if(!h.cd.r && s.mobs.length>=(skilled ? 4 : 6)){
+    const score = m=>s.mobs.filter(p=>dist(p,m)<2).length + (m.boss?1:0)
+    const m=s.mobs.reduce((best,p)=>score(p)>score(best)?p:best)
+    if(score(m)>=3 && (s.time<505 || s.time>540)){
+      send({type:'skill',id:'r',x:m.x,y:m.y})
+      return
+    }
+  }
+  if(!h.cd.e && near.length && (skilled || near.length>=2)){
+    send({type:'skill',id:'e',x:h.x,y:h.y})
+    return
+  }
+  if(skilled && !h.cd.q && dist(h,target)<2.05 && !target.boss) {
+    send({type:'skill',id:'q',x:target.x,y:target.y})
+    return
+  }
+  const x=Math.max(0.2,Math.min(skilled?5.9:4.4,target.x-1.15))
+  const y=target.y
+  if(dist(h,{x,y})>0.7) send({type:'move',x,y})
+}
+
+export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onCommand){
+  if(!modes.includes(mode)) throw Error('Unknown mode '+mode)
+  const skilled=mode==='skilled'
+  const s=create(level,rank)
+  const build=plan(level,s,skilled)
+  const moves={}
+  let tick=0
+  const send=cmd=>{
+    if(act(s,cmd)!=='') return false
+    onCommand?.(tick,cmd)
+    moves[cmd.type]=(moves[cmd.type]||0)+1
+    return true
+  }
+  let peak=0, minX=8, deaths=0, bossAt, bossTime, gone=false
+  const input={dx:0,dy:0,aimX:4,aimY:2.5}
+  const log=[]
+  for(tick=0; tick<900*30;tick++){
+    if(s.status==='win'||s.status==='lose') break
+    if(s.status==='choice'){
+      const choices=skilled?['sight','echo','hunter']:['sight','armor','shield']
+      if(!send({type:'perk',id:choices[s.picked.length]})) throw Error('祝福选择失败')
+    }
+    if(mode!=='idle'){
+      if(tick%(skilled?60:210)===0) deploy(s,build,skilled,send)
+      else if(tick%(skilled?21:300)===0) fight(s,skilled,send)
+    }
+    step(s,input,1/30)
+    if(!gone && s.hero.respawn) deaths++
+    gone=!!s.hero.respawn
+    peak=Math.max(peak,s.mobs.length)
+    for(const m of s.mobs) minX=Math.min(minX,m.x)
+    if(s.mobs.some(m=>m.boss)) bossAt ??= s.time
+    else if(bossAt!=null) bossTime ??= +(s.time-bossAt).toFixed(1)
+    if(tick%1800===1799) {
+      log.push({elapsed:s.time,hp:s.hp,coins:s.coins,army:s.towers.length,kills:s.kills})
+    }
+  }
+  if(!['win','lose'].includes(s.status)) throw Error(level.id+' 超过 15 分钟未结束')
+  return {id:level.id,mode,rank,status:s.status,time:fmt(s.time),sec:+s.time.toFixed(2),hp:s.hp,
+    leaks:s.leaks,kills:s.kills,peak,minX:+minX.toFixed(2),deaths,army:s.towers.length,
+    coins:s.coins,bossSeconds:bossTime??null,moves,log}
+}
+
+if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  const args=process.argv.slice(2)
+  const opt=k=>args.find(a=>a.startsWith('--'+k+'='))?.split('=')[1]
+  const out=[]
+  for(const level of levels) {
+    if(opt('level') && opt('level')!==level.id) continue
+    for(const mode of modes){
+      if(opt('mode') && opt('mode')!==mode) continue
+      const commands=[]
+      const replay=args.includes('--replay')
+      const rank=opt('rank')===undefined?levels.indexOf(level):Number(opt('rank'))
+      if(!Number.isInteger(rank)||rank<0||rank>6) throw Error('rank 取 0 到 6 的整数')
+      const result=testLevel(level,mode,rank,replay ? (tick,cmd)=>commands.push({tick,cmd}) : undefined)
+      out.push(replay ? {...result,commands} : result)
+    }
+  }
+  if(!out.length) throw Error('找不到指定的关卡或策略')
+  if(args.includes('--json')||args.includes('--replay')) console.log(JSON.stringify(out,null,2))
+  else console.table(out.map(({moves,log,sec,...row})=>row))
+  if(args.includes('--strict') && out.some(r=>r.mode==='idle'?r.status!=='lose':
+    r.mode==='skilled'&&(r.status!=='win'||r.sec<540||r.sec>660))) process.exitCode=1
+}

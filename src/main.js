@@ -1,0 +1,371 @@
+import {levels} from './levels.js'
+import {create,step,act,skills,units,enemies,perks,upgradeCost,sellValue} from './sim.js'
+import {draw,icon,paintIcons,pointer,loadArt,targetAt} from './art.js'
+import {read,persist,fresh,restore,parseSave,rankOf,goals,achieved} from './save.js'
+
+const $=id=>document.getElementById(id)
+const chapters=['晴铃果园','暮光密林','潮汐群岛'],foes=['badger','moth','crab']
+const page=$('page'),battle=$('battle'),modal=$('modal'),field=$('field'),music=$('bgm')
+const touch=window.matchMedia?.('(pointer: coarse)').matches
+let recovered=false
+let profile=read(()=>{recovered=true}),saveOK=!!profile
+profile??=fresh()
+let s,l,spawnList,chosen='',pin=null,hover={x:-2,y:-2},aim={x:5.5,y:2.5},keys=new Set(),v={dx:0,dy:0},speed=1,tactical=false,screen='home',acc=0
+let timer,ctx,pending=null,lastFrame=0,dirty=true
+const show=(id,yes)=>$(id).hidden=!yes
+const html=(el,str)=>{el.innerHTML=str;paintIcons(el)}
+const clock=n=>[Math.floor(n/60),Math.floor(n%60)].map(x=>String(x).padStart(2,'0')).join(':')
+const btn=(code,txt,cls='btn')=>'<button class="'+cls+'" data-code="'+code+'">'+txt+'</button>'
+const stars=n=>'<span class="stars">'+'★'.repeat(n)+'☆'.repeat(3-n)+'</span>'
+const rank=()=>rankOf(profile)
+const mask=()=>!modal.hidden
+const soundLabel=()=>profile.audio?'声音 · 开':'声音 · 关'
+function resize(){$('game').style.transform='translate(-50%,-50%) scale('+Math.min(innerWidth/1440,innerHeight/900)+')'}
+resize();window.addEventListener('resize',resize)
+music.volume=.28
+function audio(){
+ if(!profile.audio||document.hidden){music.pause();return}
+ if(music.paused)music.play().catch(()=>{})
+ try{ctx??=new AudioContext();if(ctx.state==='suspended')ctx.resume()}catch{}
+}
+// Short non-musical feedback. Music lives in assets/valley.mp3.
+function sound(frequency=400,duration=.06,volume=.04,type='sine',fall=.5){
+ if(!profile.audio||!ctx||document.hidden)return
+ const a=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime
+ a.type=type;a.frequency.setValueAtTime(frequency,t);a.frequency.exponentialRampToValueAtTime(frequency*fall,t+duration)
+ gain.gain.setValueAtTime(volume,t);gain.gain.exponentialRampToValueAtTime(.0001,t+duration)
+ a.connect(gain).connect(ctx.destination);a.start();a.stop(t+duration)
+}
+function toast(msg,ms=1750){
+ show('tip',false)
+ clearTimeout(timer);$('notice').textContent=msg;show('notice',true);timer=setTimeout(()=>show('notice',false),ms)
+}
+function save(){
+ const ok=persist(profile)
+ if(!ok&&saveOK)toast('浏览器无法保存，请在主菜单导出进度。',5000)
+ saveOK=ok
+}
+function clearPick(){chosen='';pin=null;show('tip',false);show('pop',false);dirty=true}
+function close(){
+ modal.hidden=true;modal.innerHTML='';keys.clear();acc=0;dirty=true
+ page.inert=battle.inert=false
+}
+function panel(body,back='',wide=false){
+ clearPick();keys.clear();show('notice',false)
+ page.inert=battle.inert=true
+ html(modal,'<div class="panel '+(wide?'wide':'')+'">'+(back?btn(back,'×','brick x'):'')+body+'</div>')
+ modal.querySelector('h2').id='dialogTitle'
+ modal.querySelector('.x')?.setAttribute('aria-label','关闭')
+ modal.hidden=false;modal.scrollTop=0
+}
+function home(){
+ screen='home';close();clearPick();s=null;page.hidden=false;battle.hidden=true
+ const r=profile.run
+ html(page,`<div class="brand"><h1>铃谷守卫战</h1><span>✦ BELLVALE ✦</span></div>
+ <div class="homeActions">${r?btn('resume','继续守卫　'+levels[r.i].id+'　'+clock(r.tick/30),'big gold'):btn('quick',rank()===6?'重返铃谷':rank()?'继续冒险　'+levels[rank()].id:'开始冒险　▶','gold big')}
+ ${btn('map','选择关卡　　'+rank()+' / 6','blue')}</div>
+ <div class="bar"><div class="actions">${btn('book','战斗图鉴','chip')+btn('help','玩法说明','chip')}</div>
+ <div class="actions">${btn('sound',soundLabel(),'chip')+btn('archive',saveOK?'本地存档':'存档异常','chip')}</div></div>`)
+}
+function map(){
+ screen='map';close();s=null;battle.hidden=true;page.hidden=false
+ html(page,`<section class="shade"><div><h2 class="screenTitle">选择关卡</h2><div class="chapters">${chapters.map((name,i)=>
+ `<div class="chapter"><div class="paint" style="background-image:url(assets/field${i+1}.webp)">${icon(foes[i],202)}<b>第${'一二三'[i]}章</b></div><h3>${name}</h3>${[i*2,i*2+1].map(j=>{
+ const unlocked=j<=rank()
+ return '<button data-code="brief:'+j+'" class="level '+(unlocked?'blue':'btn')+'" '+(unlocked?'':'disabled')+'><span>'+levels[j].id+'　'+levels[j].name+(profile.seals[j]?" ✦":"")+'</span>'+(unlocked?stars(profile.stars[j]):'<small>待解锁</small>')+'</button>'
+ }).join('')}</div>`).join('')}</div>
+ <div class="actions chapterActions">${btn('home','‹　主菜单')}<span class="chip">★　${profile.stars.reduce((a,b)=>a+b)} / 18　　 挑战印记　${profile.seals.filter(Boolean).length} / 6　　 伤害 +${rank()*2}%</span>${profile.run?btn('resume','继续守卫','gold'):btn('book','战斗图鉴','blue')}</div></div></section>`)
+}
+function brief(i){
+ if(i>rank()||!levels[i])return
+ // Closing the next stage preview must return to the map, never a completed battle.
+ if(s?.status==='win')map()
+ const m=levels[i],types=[...new Set(m.waves.flatMap(w=>w.spawns.map(a=>a.type)))]
+ const run=profile.run,unlocked=create(m).unlocked,now=i>0?unlocked.filter(k=>!create(levels[i-1]).unlocked.includes(k)):unlocked
+ panel(`<div class="eyebrow">${chapters[m.chapter-1]}　/　${m.id}　·　10 波　约 10 分钟</div>
+ <h2>${m.name}</h2><p>${m.story}</p><div class="brief">${types.map(k=>'<div>'+icon(k,85)+enemies[k].name+'</div>').join('')}</div>
+ <div class="info"><b>侦察报告　</b>${m.hint}<br><b>本关${i?'新增':'兵种'}　</b>${now.map(k=>units[k].name).join('、')||'全兵种集结，优先保住后排。'}<br><b>守卫目标　</b>敌人从右侧入侵，守住左侧铃塔。零漏怪获三星。<br><b>额外挑战　</b>${goals[i]}并通关。${profile.seals[i]?" ✦ 已达成":""}</div>
+ ${run?'<p style="color:#a33b19">开始新战斗将替换 '+levels[run.i].name+' 的中途存档。</p>':'<p>点兵牌再点空地部署　·　'+(touch?'点敌人集火　·　点布阵暂停':'WASD 移动　·　空格暂停布阵')+'</p>'}
+ <div class="actions">${btn('map','选关')+(run?btn('resume','续玩原战局','blue'):'')+btn('start:'+i,run?'替换并开战':'进入战场　▶','gold')}</div>`,'close',true)
+}
+function help(){
+ panel(`<div class="eyebrow">守铃人的第一课</div><h2>如何守住铃谷</h2><div class="help">
+ <div><b>01　先建立防线</b>点兵牌${touch?'':'或按 1–8'}，再点空地部署。再点同一张牌取消。开局试试左侧磨坊，中路第二列放弓手。右侧会提前 7 秒提示来敌。</div>
+ <div><b>02　你也是一名战士</b>${touch?'点空地移动，点敌人让全军优先集火。':'WASD 或右键地面移动，右键敌人让全军优先集火。'}英雄进入射程自动攻击，阵亡 8 秒后归队。</div>
+ <div><b>03　把技能留给危险时刻</b>${touch?'点闪击或落星，再点目标位置。霜钟会立即减速身边的敌人。':'Q 向指针冲刺，E 范围减速，R 在指针处落星。也可点击技能施放。'}避开首领的红圈。</div>
+ <div><b>04　管理你的金币</b>每秒自然获得 2 金。点己方单位升级或出售。${touch?'点上方「布阵」暂停，可从容调兵。':'空格暂停布阵，Esc 打开菜单或取消选择。'}</div>
+ <div><b>05　记住路上的标记</b>金色双倍赏金，橙色加速，紫雾缩短射程，蓝潮禁止部署。每局第 3、6、8 分钟可挑选祝福。</div>
+ <div><b>06　带着徽章出发</b>零漏怪三星，漏 1–3 只两星，其余胜利一星。每首次通关一关，全军永久伤害 +2%。局内等级每关重置。</div></div>
+ <div class="actions">${btn('book','战斗图鉴','blue')+btn(s?'pause':'close','知道了','gold')}</div>`,s?'pause':'close',true)
+}
+function book(enemy=false){
+ const list=enemy?enemies:units
+ panel(`<h2>战斗图鉴</h2><div class="book">${Object.entries(list).map(([k,u])=>`<article>${icon(k,83)}<div><b>${u.name}</b><i>${enemy?'基础生命 '+u.hp+' · 漏扣 '+u.leak:u.cost+' 金 · '+u.cd+' 秒冷却'}</i>${u.desc}</div></article>`).join('')}${enemy?'':'<article>'+icon('hero',83)+'<div><b>铃骑士</b><i>自动攻击 · 射程 2.6 格</i>全队击杀助你升级。脱战后会自动回血。</div></article>'}</div>
+ <div class="actions">${btn(enemy?'book':'enemy',enemy?'查看友军':'查看敌军','blue')+btn(s?'pause':'close','返回','gold')}</div>`,s?'pause':'close',true)
+}
+function archive(){
+ pending=null
+ panel(`<div class="eyebrow">仅保存在此浏览器</div><h2>守卫档案</h2><div class="row"><div class="stat"><b>${rank()} / 6</b>已通过关卡</div><div class="stat"><b>${profile.stars.reduce((a,b)=>a+b)} / 18</b>累计星星</div><div class="stat"><b>${profile.run?clock(profile.run.tick/30):'—'}</b>${profile.run?levels[profile.run.i].name:'暂无战局'}</div></div>
+ <p>${saveOK?'战斗中每 5 秒自动保存。':'本地存档不可用或已损坏，请尽快导出备份。'}<br>清理数据、移动游戏或更换浏览器前，请先导出。</p>
+ <div class="actions">${btn('import','导入存档','blue')+btn('export','导出备份','gold')}</div>`,'close')
+}
+function start(i,resume=false){
+ if(!resume){
+  if(i>rank()||!levels[i])return
+  profile.run={i,rules:2,tick:0,log:[]}
+ }
+ const r=profile.run
+ if(!r)return
+ const result=restore(profile);s=result.s;v=result.v;l=levels[r.i];spawnList=l.waves.flatMap(w=>w.spawns)
+ screen='battle';speed=1;tactical=false;clearPick();close();show('notice',false);save();page.hidden=true;battle.hidden=false
+ hover={x:-2,y:-2};aim={x:5.5,y:2.5}
+ html($('hud'),`<h3>${l.id}　${l.name}</h3><div class="meter">${icon("gold",36)}<span id="coins"></span></div>
+ <div class="meter">${icon("heart",36)}<span id="hp"></span></div><div class="wave"><div id="wave"></div><div class="track"><i id="progress"></i></div></div>
+ <div class="meter" id="clock"></div>${btn('speed','1×','btn small')+btn('tactical','Ⅱ 布阵','blue small')+btn('pause','菜单','btn small')}`)
+ html($('deck'),`<div class="hero">${icon('hero',79)}<b id="level"></b><div class="track"><i id="health"></i></div><div class="track xp"><i id="xp"></i></div></div>
+ <div class="hand">${Object.keys(units).map((k,j)=>s.unlocked.includes(k)?
+ '<button class="card" data-code="card:'+k+'" data-hint="'+k+'"><small>'+(j+1)+'</small>'+icon(k,74)+'<strong>'+units[k].name+'</strong><span>✦ '+units[k].cost+'</span><b class="cool" hidden></b></button>':
+ '<div class="slot">'+icon(k,61)+'<span>'+levels[j-3].id+' 解锁</span></div>').join('')}</div>
+ <div><div class="row" style="gap:9px">${Object.entries(skills).map(([k,u])=>'<button class="skill" data-code="skill:'+k+'" data-hint="'+k+'"><small>'+k.toUpperCase()+'</small>'+icon(k,60)+u.name+'<b class="cool" hidden></b></button>').join('')}</div><div class="deckhint">${touch?'点空地移动 · 点敌人集火':'WASD 移动 · 右键集火'}</div></div>`)
+ refresh()
+ if(s.status==='choice')offer()
+ else if(resume)togglePlanning()
+}
+function togglePlanning(){
+ tactical=!tactical;keys.clear();acc=0;dirty=true
+ battle.querySelector('[data-code=tactical]').textContent=tactical?'▶ 继续':'Ⅱ 布阵'
+ if(tactical){if(skills[chosen])clearPick();save()}
+}
+function pause(){
+ if(!s||s.status!=='play')return
+ save();panel(`<div class="eyebrow">${l.name}　·　${clock(s.time)}　·　第 ${s.wave} 波</div><h2>战斗暂停</h2>
+ <p>已获祝福　${s.picked.map(k=>perks[k].name).join('、')||'暂无'}<br>挑战 · ${goals[levels.indexOf(l)]}<br>${saveOK?'战局已保存':'存档不可用，请返回主菜单导出'}</p>
+ <div class="actions">${btn('help','玩法')+btn('book','图鉴')+btn('sound',soundLabel())}</div>
+ <div class="actions">${btn('home','回主菜单')+btn('restart','重开本关','brick')+btn('close',tactical?'继续布阵':'继续战斗','gold')}</div>`,'close')
+}
+function offer(){
+ save();panel(`<div class="eyebrow">战斗暂停　·　${touch?'点选一项祝福':'点击或按 1 / 2 / 3 选择'}，效果持续至本局结束</div><h2>铃塔的第${'一二三'[s.picked.length]}次祝福</h2>
+ <div class="row">${s.offers.map((k,i)=>btn('perk:'+k,''+icon([['gold','ranger','q'],['guard','r','bell'],['mill','ember','heart']][s.picked.length][i],76)+'<b>'+perks[k].name+'</b>'+perks[k].desc,'choice')).join('')}</div>`,'',true)
+}
+function end(){
+ const i=levels.indexOf(l),won=s.status==='win',n=won?(s.leaks===0?3:s.leaks<=3?2:1):0,first=!profile.stars[i]
+ const bonus=achieved(i,s,profile.run.log);if(bonus)profile.seals[i]=true
+ profile.run=null;profile.stars[i]=Math.max(profile.stars[i],n);save()
+ sound(won?420:150,.65,.12,'triangle',won?2:.3)
+ panel(`<div class="eyebrow">${l.id}　·　${l.name}</div>
+ <h2>${won?i===5?'铃谷重归安宁':'守卫成功':'铃塔失守'}</h2>${won?'<div style="font-size:50px;margin-bottom:20px">'+stars(n)+'</div>':''}
+ <div class="row">${[[clock(s.time),'战斗时间'],[s.kills,'击杀'],[s.leaks,'漏怪'],['Lv.'+s.hero.level,'英雄等级']].map(([a,b])=>'<div class="stat"><b>'+a+'</b>'+b+'</div>').join('')}</div>
+ <p>${won?(first?'徽章 +1，今后全军伤害 +2%。':'已保留最佳星级。')+(i===5?'可重玩各关，挑战 18 星。':'下一站 · '+levels[i+1].name):l.hint}<br>${bonus?"✦ 获得挑战印记":"挑战目标"}　${goals[i]}</p>
+ <div class="actions">${btn('map','返回选关')+btn('start:'+i,'再来一局','blue')+(won&&i<5?btn('brief:'+(i+1),'下一关','gold'):'')}</div>`)
+}
+function log(c){profile.run.log.push([profile.run.tick,c])}
+function send(c){
+ const error=act(s,c)
+ if(error){toast(error);sound(126,.16);return}
+ log(c);sound(c.type==='skill'?920:340,.18,.07,'triangle',c.type==='skill'?.15:1.9)
+ clearPick()
+ if(s.status==='win'||s.status==='lose')end()
+ else if(tactical||c.type==='perk')save()
+}
+function select(id){
+ if(!s.unlocked.includes(id)){toast('此兵种尚未解锁');return}
+ const was=id===chosen;clearPick()
+ if(was)return
+ if(s.cd[id])return toast(units[id].name+'冷却中，还需 '+Math.ceil(s.cd[id])+' 秒')
+ if(s.coins<units[id].cost)return toast('还差 '+(units[id].cost-s.coins)+' 金')
+ chosen=id
+}
+function skill(k,quick){
+ if(tactical){toast('继续战斗后才能释放技能');return}
+ if(s.hero.respawn)return toast('英雄正在复活')
+ if(s.hero.cd[k])return toast(skills[k].name+'冷却中，还需 '+Math.ceil(s.hero.cd[k])+' 秒')
+ if(k==='e'||quick)send({type:'skill',id:k,...aim})
+ else{const was=chosen===k;clearPick();if(!was)chosen=k}
+}
+function forecast(w){
+ const event=l.events.find(e=>s.time>=e.at&&s.time<e.end)
+ const next=l.events.find(e=>e.at>s.time&&e.at<=s.time+10)
+ const describe=e=>(e.rows.length===5?'全路':'第 '+e.rows.map(a=>a+1).join('、')+' 路')+
+  ({haste:'敌人加速',bounty:'赏金翻倍',fog:'射程缩短',flood:'暂停部署'})[e.kind]
+ const hints=[]
+ if(tactical)hints.push(touch?'布阵中 · 点继续开战':'布阵中 · 空格继续')
+ if(event)hints.push(describe(event)+' '+Math.ceil(event.end-s.time)+'s')
+ if(next)hints.push(Math.ceil(next.at-s.time)+' 秒后'+describe(next))
+ if(!event&&!next){
+  if(chosen)hints.push(skills[chosen]?'点目标位置释放'+skills[chosen].name:units[chosen].name+' · '+units[chosen].desc)
+  else if(l===levels[0]&&s.time<26&&!s.towers.length)hints.push('点下方磨坊，再点最左一列的空地')
+  else if(l===levels[0]&&s.time<26&&!s.towers.some(a=>a.type==='ranger'))hints.push('点弓手，再点中路第二列')
+  else if(s.wave===10&&s.cursor===spawnList.length)hints.push('最后一批已出动 · 剩余 '+s.mobs.length+' 名敌人')
+  else hints.push(w.hint)
+ }
+ return hints.join('　｜　')
+}
+function refresh(){
+ const h=s.hero,w=l.waves[s.wave-1]
+ const set=(id,txt)=>{const a=$(id);if(a.textContent!==String(txt))a.textContent=txt}
+ set('coins',s.coins);set('hp',s.hp+' / '+s.maxHp);set('clock',clock(s.time))
+ set('level',h.respawn?'复活 '+Math.ceil(h.respawn)+'s':'Lv.'+h.level+'　'+Math.ceil(h.hp)+' / '+h.maxHp)
+ set('wave',s.wave+' / 10　'+w.name)
+ $('progress').style.width=Math.min(100,100*s.time/spawnList.at(-1).t)+'%'
+ $('health').style.width=h.hp/h.maxHp*100+'%';$('xp').style.width=h.xp/h.nextXp*100+'%'
+ for(const b of $('deck').querySelectorAll('button')){
+  const k=b.dataset.hint,u=units[k],cd=Math.ceil(u?s.cd[k]:h.cd[k])
+  b.classList.toggle('selected',k===chosen);b.classList.toggle('dim',!!u&&s.coins<u.cost)
+  const a=b.querySelector('.cool')
+  if(a.hidden!==!cd)a.hidden=!cd
+  if(cd&&a.textContent!==String(cd))a.textContent=cd
+ }
+ set('forecast',forecast(w))
+ if(pin&&!s.towers.includes(pin))clearPick()
+ if(pin)set('unitHp',Math.ceil(pin.hp)+' / '+pin.maxHp)
+ const next=[]
+ for(let j=s.cursor;j<spawnList.length&&spawnList[j].t<=s.time+7;j++)next.push(spawnList[j])
+ draw(s,l,hover,chosen,pin,next)
+}
+function inspect(t){
+ clearPick();pin=t
+ const pop=$('pop'),cost=upgradeCost(t)
+ pop.style.left=(178+151*(t.col+.5)-165)+'px';pop.style.top=(138+108*t.row+(t.row<3?107:-126))+'px'
+ html(pop,'<b>'+units[t.type].name+'　'+t.tier+' 阶</b>　<span id="unitHp">'+Math.ceil(t.hp)+' / '+t.maxHp+'</span><div class="actions">'+(cost?btn('upgrade','升阶 '+cost+' 金','gold small'):'已满阶')+btn('sell','出售 '+sellValue(t)+' 金','brick small')+'</div>');pop.hidden=false
+}
+function action(code){
+ const [op,id]=code.split(':'),i=Number(id)
+ switch(op){
+ case 'home':return home()
+ case 'map':return map()
+ case 'quick':return rank()===6?map():brief(rank())
+ case 'brief':return brief(i)
+ case 'start':return start(i)
+ case 'resume':return start(0,true)
+ case 'pause':return pause()
+ case 'restart':return panel('<h2>重新开始本关？</h2><p>本局的部署和祝福将重置，过关记录保留。</p><div class="actions">'+btn('pause','取消')+btn('start:'+levels.indexOf(l),'确认重开','brick')+'</div>','pause')
+ case 'close':return close()
+ case 'book':return book()
+ case 'enemy':return book(true)
+ case 'help':return help()
+ case 'archive':return archive()
+ case 'import':$('import').value='';return $('import').click()
+ case 'replace':if(pending){profile=pending;pending=null;save();audio();home();toast(saveOK?'已导入铃谷存档':'本次可玩，浏览器无法保存。退出前请导出备份。',3300)}return
+ case 'export':{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(profile)],{type:'application/json'}))
+  a.download='Bellvale-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);return
+ }
+ case 'sound':profile.audio=!profile.audio;save();audio()
+  document.querySelectorAll('[data-code=sound]').forEach(b=>b.textContent=soundLabel());return
+ case 'tactical':return togglePlanning()
+ case 'speed':speed=3-speed;battle.querySelector('[data-code=speed]').textContent=speed+'×';return
+ case 'card':return select(id)
+ case 'skill':return skill(id,false)
+ case 'upgrade':case 'sell':if(pin)return send({type:op,col:pin.col,row:pin.row});return
+ case 'perk':close();return send({type:'perk',id})
+ }
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-code]');if(!b||b.disabled||(mask()&&!modal.contains(b)))return
+ b.blur();audio();sound();action(b.dataset.code)
+})
+$('import').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return
+ try{
+  if(file.size>6000000)throw Error()
+  const p=parseSave(await file.text())
+  if(screen!=='home'||modal.hidden)return
+  pending=p;panel('<h2>导入这份进度？</h2><p>通关 '+rankOf(p)+' / 6　·　'+(p.run?levels[p.run.i].name+' '+clock(p.run.tick/30):'无进行中战局')+'<br>将替换本地档案。可先返回导出原存档。</p><div class="actions">'+btn('archive','返回')+btn('replace','确认替换','brick')+'</div>','archive')
+ }catch{toast('存档格式不正确、版本不符或文件过大。原进度保留。',3500)}
+}
+$('deck').addEventListener('pointerover',e=>{
+ const b=e.target.closest('button');if(!b||mask()||e.pointerType==='touch'||!$('notice').hidden)return
+ const id=b.dataset.hint,u=units[id]||skills[id]
+ $('tip').innerHTML='<b>'+u.name+' · 冷却 '+u.cd+' 秒</b><br>'+u.desc
+ $('tip').style.left=Math.max(15,Math.min(1060,b.offsetLeft+b.offsetWidth/2-170))+'px';show('tip',true)
+})
+$('deck').addEventListener('pointerout',e=>{if(!e.target.closest('button')?.contains(e.relatedTarget))show('tip',false)})
+function point(e){dirty=true;hover=pointer(e);aim={x:Math.min(7,Math.max(0,hover.x)),y:Math.min(5,Math.max(0,hover.y))}}
+field.onpointermove=point;field.onpointerleave=()=>{dirty=true;hover={x:-2,y:-2}}
+field.oncontextmenu=e=>e.preventDefault()
+field.onpointerdown=e=>{
+ if(mask()||s?.status!=='play'||e.isPrimary===false)return
+ point(e);audio()
+ const col=Math.floor(hover.x),row=Math.floor(hover.y)
+ if(e.button===2){
+  if(chosen||pin){clearPick();return}
+  if(tactical)return
+  const hit=targetAt(s,hover)
+  return send(hit?{type:'focus',uid:hit.uid}:{type:'move',...aim})
+ }
+ if(e.button!==0)return
+ if(skills[chosen])return skill(chosen,true)
+ if(chosen)return send({type:'build',id:chosen,col,row})
+ if(e.pointerType==='touch'&&!tactical){
+  const hit=targetAt(s,hover)
+  if(hit)return send({type:'focus',uid:hit.uid})
+ }
+ const t=s.towers.find(a=>a.col===col&&a.row===row)
+ if(t)return t===pin?clearPick():inspect(t)
+ if(pin)return clearPick()
+ if(e.pointerType==='touch'&&!tactical)send({type:'move',...aim})
+}
+const keyName=e=>/^Key[WASDQER]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase()
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return
+ const k=keyName(e)
+ if(mask()){
+  if(k==='escape'&&!e.repeat)modal.querySelector('.x')?.click()
+  if(s?.status==='choice'&&!e.repeat&&/^[123]$/.test(k))action('perk:'+s.offers[Number(k)-1])
+  return
+ }
+ if(s?.status!=='play'||(k===' '&&e.target?.tagName==='BUTTON'))return
+ if(k!==' '&&k!=='escape'&&!/^[wasdqer1-8]$/.test(k))return
+ e.preventDefault()
+ if(e.repeat)return
+ audio();keys.add(k)
+ if(k==='escape'){if(chosen||pin)clearPick();else pause()}
+ else if(k===' ')togglePlanning()
+ else if(['q','e','r'].includes(k))skill(k,true)
+ else if(/^[1-8]$/.test(k))select(s.unlocked[+k-1])
+})
+document.addEventListener('keyup',e=>keys.delete(keyName(e)))
+function away(){
+ keys.clear();music.pause()
+ if(s&&profile.run){if(!mask()&&!tactical)pause();else save()}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)away();else audio()})
+window.addEventListener('pagehide',away)
+window.addEventListener('blur',away)
+window.addEventListener('focus',()=>{if(ctx)audio()})
+function tick(){
+ const dx=Number(keys.has('d'))-Number(keys.has('a')),dy=Number(keys.has('s'))-Number(keys.has('w'))
+ if(v.dx!==dx||v.dy!==dy){v={dx,dy};log({type:'keys',dx,dy})}
+ const kills=s.kills,hp=s.hp,wave=s.wave,level=s.hero.level
+ step(s,v,1/30);profile.run.tick++
+ if(s.hp<hp)sound(180,.34,.09,'sawtooth',.4)
+ else if(level!==s.hero.level)sound(540,.34,.08,'sine',2.5)
+ else if(wave!==s.wave){sound(782,.38,.09,'triangle',.95);toast('第 '+s.wave+' 波　'+l.waves[s.wave-1].name)}
+ else if(kills!==s.kills)sound(320,.12,.045,'triangle',.27)
+ else if(s.hero.swing===.18)sound(680,.05,.016,'sine',.26)
+ if(s.status==='choice')offer()
+ else if(s.status!=='play')end()
+ else if(profile.run.tick%150===0)save()
+}
+function frame(now){
+ const delta=Math.min(.2,(now-lastFrame)/1000);lastFrame=now
+ if(s?.status==='play'&&profile.run&&!mask()&&!document.hidden){
+  if(!tactical){
+   acc+=delta*speed
+   while(acc>=1/30&&s.status==='play'){acc-=1/30;tick();dirty=true}
+  }
+  if(dirty){refresh();dirty=false}
+ }
+ requestAnimationFrame(frame)
+}
+loadArt(fraction=>{$('loaded').style.width=(100*fraction)+'%'}).then(()=>{
+ home();show('loading',false)
+ if(recovered)toast('战局记录损坏，已保留星级和挑战印记。',5200)
+ else if(!saveOK)toast('无法读取本地存档，请检查浏览器权限或导入备份。',5200)
+ requestAnimationFrame(frame)
+}).catch(error=>{
+ console.error(error)
+ const loading=$('loading')
+ loading.innerHTML='<div>铃谷未能载入，请检查网络或本地游戏文件。<p><button class="gold">重新载入</button></p></div>'
+ loading.querySelector('button').onclick=()=>location.reload()
+})
