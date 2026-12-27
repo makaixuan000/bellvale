@@ -1,4 +1,4 @@
-import {attackRange,units,enemies,heroes,skillTarget,isBlocked,isFlying} from './sim.js'
+import {attackRange,units,enemyFor,heroFor,skillTarget,isBlocked,isFlying} from './sim.js'
 const sprites={}, fields=[]
 // Each sheet owns its column order. Only the melee sheet includes tier one.
 const classicForms={
@@ -107,6 +107,7 @@ let paintedLevel
 const W=151,H=108,L=178,T=64,X=x=>L+x*W,Y=y=>T+y*H
 const bound=(n,min,max)=>Math.max(min,Math.min(n,max))
 const reduced=globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)')
+const smallScreen=globalThis.window?.matchMedia?.('(max-width: 950px)')
 const tau=Math.PI*2
 export function pointer(e){
  const b=field.getBoundingClientRect()
@@ -142,7 +143,7 @@ const ink={
  bladeq:['#005c60','#24f4bb','#faffce'],bladee:['#145d39','#85ec41','#ffffd4'],blader:['#044572','#06e6dc','#f0ffff']
 }
 function preview(s,id,hover){
- const h=s.hero,skill=heroes[h.id].skills[id],p=skillTarget(h,id,hover.x,hover.y,s)
+ const h=s.hero,skill=heroFor(h.id,s.rules).skills[id],p=skillTarget(h,id,hover.x,hover.y,s)
  const [edge,base,light]=ink[skill.icon],r=skill.radius
  const x=X(p.x),y=Y(p.y)
  // Trace the hit capsule in tile coordinates, including the rounded ends.
@@ -250,7 +251,7 @@ function ground(s,l,hover,select,pin,next,hovered){
   if(evt){
    const col=eventColors[evt.kind]
    rect(L,Y(r)+1,7*W,H-2,14,col+'4d',col)
-   label(eventSymbols[evt.kind],L-29,y,23,col)
+   label(eventSymbols[evt.kind],r?L-29:L+17,r?y:y+28,23,col)
   }
   const spawn=next.find(v=>v.row===r)
   if(spawn){
@@ -568,6 +569,65 @@ function slash(f,t){
  if(!heavy)crescent(1.15-1.9*p,r+13,8,palette)
  star(r*.82,0,(heavy?21:15)*Math.sin(Math.PI*p),5,palette[2],palette[0])
 }
+// Travel and tangent of a low arc, in screen coordinates. Keep the apex on
+// screen when either end is in the top lane.
+function flight(x,y,xx,yy,p,lift){
+ const dx=xx-x,dy=yy-y
+ const h=Math.max(0,Math.min(lift,y-38,yy-38))
+ return {x:x+p*dx,y:y+p*dy-4*h*p*(1-p),angle:Math.atan2(dy-4*h*(1-2*p),dx)}
+}
+function flyingAxe(x,y,xx,yy,p,size){
+ const d=Math.hypot(xx-x,yy-y),a=flight(x,y,xx,yy,p,Math.min(d*.14,57))
+ g.save();g.translate(a.x,a.y)
+ if(d*p>20)ribbon(0,0,a.angle,Math.min(124,d*p),size*.21,ink.bearq)
+ g.rotate((xx<x?-1:1)*p*tau*1.35)
+ sprite('bearq',0,0,size)
+ g.restore()
+}
+function heroShot(f,list){
+ const x=X(f.x),y=Y(f.y)-8,hit=list.find(v=>v.a.uid===f.target)
+ const xx=hit?.x??X(f.x2),yy=hit?.y??Y(f.y2)-(f.air?22:3)
+ const k=f.life/f.total,p=reduced?.matches ? .72 : Math.min(1,.08+1.34*(1-k))
+ const dx=xx-x,dy=yy-y,d=Math.hypot(dx,dy)
+ g.save();g.globalAlpha=Math.min(1,3*k)
+ if(f.hero==='bear')flyingAxe(x,y,xx,yy,p,56)
+ else{
+  const blade=f.hero==='blade',palette=ink[heroBolts[f.hero]]
+  const trail=Math.min(d*p,blade?118:68)
+  g.translate(x+p*dx,y+p*dy);g.rotate(Math.atan2(dy,dx))
+  if(trail>2)ribbon(0,0,0,trail,blade?11:7,palette,f.hero==='flame')
+  if(blade){
+   for(const side of [-1,1])segment(-trail*.73,side*11,-10,side*8,palette[2],2)
+   g.translate(-23,0);crescent(0,34,12,palette);crescent(.1,44,5,palette)
+  }else if(f.hero==='hero'){
+   g.beginPath();g.moveTo(13,0);g.lineTo(-13,-6);g.lineTo(-35,0);g.lineTo(-13,6);g.closePath()
+   g.fillStyle=palette[2];g.fill();g.strokeStyle=palette[0];g.lineWidth=2;g.stroke()
+   segment(-21,0,7,0,palette[1],2)
+  }else if(f.hero==='luna'){
+   glow(0,0,18,palette[1]);star(0,0,11,4,palette[2],palette[0])
+  }
+ }
+ g.restore()
+ if(k<=.34&&!reduced?.matches){
+  const r=45-92*k
+  for(let i=0;i<6;i++){
+   const a=i*tau/6+.4,u=Math.cos(a),v=Math.sin(a)
+   segment(xx+r*u,yy+r*v,xx+(r+9)*u,yy+(r+9)*v,f.color,3)
+  }
+  star(xx,yy,10+23*k,5,'#ffffdf',ink[heroBolts[f.hero]][0])
+ }
+}
+const heroBolts={hero:'r',luna:'lunar',flame:'flameq',bear:'bearq',blade:'bladeq'}
+function axeSplash(f){
+ const k=f.life/f.total
+ const p=reduced?.matches ? 1 : bound((.4-k)*4.2,0,1)
+ if(!p)return
+ const x=X(f.x2),y=Y(f.y2),r=f.radius*(.28+.72*p)
+ g.save();g.globalAlpha=Math.min(.85,k*4)
+ oval(x,y,W*r,H*r,'#ffb3162e',ink.bearq[0],5)
+ oval(x,y,W*r,H*r,null,ink.bearq[2],2.5)
+ g.restore()
+}
 // Short weapon strokes share the battle clock, so pausing also freezes the hit.
 function thrust(d,t,tier){
  const [edge,base,light]=ink.spear
@@ -795,13 +855,17 @@ function swordStorm(f,t,r,palette){
   }
  }
 }
-function spell(f,ground){
+function spell(f,ground,rules){
  const palette=ink[f.icon],[edge,base,light]=palette
  const k=f.life/f.total,t=reduced?.matches ? .44 : 1-k
  const linear=f.icon==='q'||f.icon==='flameq'
  if(ground&&linear)return
- g.save();g.translate(X(f.x),Y(f.y));g.globalAlpha=Math.min(1,k*3)
+ g.save();g.globalAlpha=Math.min(1,k*3)
  const r=f.radius*W
+ if(rules>=6&&f.icon==='bearq'&&!ground&&t<=.44){
+  flyingAxe(X(f.x2),Y(f.y2)-8,X(f.x),Y(f.y),reduced?.matches ? .75 : t/.44,79)
+ }
+ g.translate(X(f.x),Y(f.y))
  if(f.icon==='bladeq')bamboo(f,t,palette,ground)
  else if(f.icon.startsWith('bear')||f.icon.startsWith('blade')){
   if(ground){
@@ -886,9 +950,10 @@ function effect(f){
  }
  g.restore()
 }
-// The warning wash belongs to the floor. Its timer and boundary have priority
-// above all attacks, including simultaneous ultimates.
+// Keep the legacy circles intact for replays. New attacks share the simulation's
+// fixed landing point, including the two separate targets of a broadside.
 function danger(f,ground){
+ if(f.boss)return bossZone(f,ground)
  const x=X(f.x),y=Y(f.y),t=1-f.life/f.total,w=W*f.radius,h=H*f.radius
  if(ground){
   oval(x,y,w,h,f.color+'63')
@@ -900,6 +965,159 @@ function danger(f,ground){
   label('!',x,y,41,'#fff4bf')
  }
 }
+const bossInk={
+ badger:['#902717','#ff733d','#ffe47c'],
+ moth:['#4a166c','#c98aff','#fff1ff'],
+ crab:['#831329','#ff4f49','#ffecba']
+}
+function rockShard(x,y,size,a){
+ g.save();g.translate(x,y);g.rotate(a)
+ g.beginPath();g.moveTo(-size,-size*.2);g.lineTo(-size*.2,-size)
+ g.lineTo(size*.85,-size*.63);g.lineTo(size,size*.3);g.lineTo(0,size);g.closePath()
+ g.fillStyle='#864026';g.fill();g.strokeStyle='#532122';g.lineWidth=2;g.stroke()
+ g.beginPath();g.moveTo(-size,-size*.2);g.lineTo(-size*.2,-size);g.lineTo(size*.85,-size*.63)
+ g.lineTo(size*.15,0);g.fillStyle='#ffb63e';g.fill();g.restore()
+}
+function shadowBat(x,y,size,beat){
+ g.save();g.translate(x,y);g.scale(size,size)
+ for(const side of [-1,1]){
+  g.save();g.scale(side,1);g.rotate(beat*.25)
+  g.beginPath();g.moveTo(0,-.05);g.quadraticCurveTo(.42,-.85,1,-.49)
+  g.quadraticCurveTo(.7,-.37,.82,.02);g.quadraticCurveTo(.4,-.1,.46,.32)
+  g.quadraticCurveTo(.16,.19,0,.59)
+  g.fillStyle='#441057';g.fill();g.strokeStyle='#f3baff';g.lineWidth=.09;g.stroke()
+  g.restore()
+ }
+ g.restore()
+}
+// The projectile approaches during the final part of the windup. The clock
+// ring and landing marker remain visible even with motion effects disabled.
+function incoming(f){
+ if(f.life>.86||reduced?.matches)return
+ const p=1-f.life/.86
+ const a=flight((f.x2-f.x)*W,Y(f.y2)-56,0,Y(f.y),p,126)
+ const y=a.y-Y(f.y),moth=f.boss==='moth'
+ ribbon(a.x,y,a.angle,Math.min(96,p*390),15,moth?ink.lunar:f.boss==='crab'?ice:fire)
+ glow(a.x,y,41,f.color)
+ if(moth)shadowBat(a.x,y,29,Math.sin(p*15))
+ else if(f.boss==='badger')rockShard(a.x,y,22,4*p)
+ else{
+  oval(a.x,y,17,17,'#243753','#ffbe70',3)
+  oval(a.x-5,y-6,6,4,'#bffaff')
+ }
+}
+function warning(f,t,w,h,[edge,base,light],ground){
+ if(ground){
+  const wash=g.createRadialGradient(0,0,0,0,0,w)
+  wash.addColorStop(0,edge+'ac');wash.addColorStop(.6,base+'60');wash.addColorStop(1,edge+'95')
+  oval(0,0,w,h,wash)
+  oval(0,0,w*t,h*t,base+'48',light+'bb',3)
+  for(const sign of [-1,1])segment(-.3*w,sign*.3*h,.3*w,-sign*.3*h,light+'87',5)
+  return
+ }
+ incoming(f)
+ oval(0,0,w,h,null,edge,11)
+ oval(0,0,w,h,null,base,6)
+ g.beginPath();g.ellipse(0,0,w,h,0,-tau/4,tau*(t-.25))
+ g.strokeStyle=light;g.lineWidth=5;g.stroke()
+ for(let i=0;i<8;i++){
+  const a=tau*i/8
+  g.save();g.translate(Math.cos(a)*w,Math.sin(a)*h);g.rotate(a)
+  if(f.boss==='moth')star(0,0,11,4,light,edge)
+  else if(f.boss==='crab')segment(-9,0,9,0,light,5)
+  else{
+   g.beginPath();g.moveTo(0,-8);g.lineTo(-15,0);g.lineTo(0,8);g.closePath()
+   g.fillStyle=light;g.fill();g.strokeStyle=edge;g.lineWidth=2;g.stroke()
+  }
+  g.restore()
+ }
+ const y=Y(f.y)-h<28?h:-h
+ oval(0,y,19,19,edge,light,3)
+ label('!',0,y,29,light)
+}
+function bossImpact(f,t,w,h,palette,ground){
+ const [edge,base,light]=palette
+ const p=1-(1-t)**4,badger=f.boss==='badger',moth=f.boss==='moth'
+ if(ground){
+  g.scale(1,H/W)
+  const r=w*(.45+.55*p)
+  oval(0,0,r,r,base+'57',edge,7)
+  oval(0,0,r,r,null,light,3)
+  if(badger){
+   for(let i=0;i<7;i++){
+    g.rotate(tau/7);fissure(r*(i%2 ? .74 : .97),i%2?1:-1,palette)
+   }
+  }else if(moth){
+   crescent(t-.25,r*.86,r*.34,palette)
+   crescent(t+Math.PI,r*.86,r*.12,palette)
+  }else{
+   for(let i=0;i<4;i++)crescent(i*tau/4+t,r*.83,17,ice)
+  }
+  glow(0,0,r*.64,base)
+  return
+ }
+ // Debris stays sparse over units so attacks and health bars are legible.
+ const n=moth?5:9
+ for(let i=0;i<n;i++){
+  const a=i*tau/n+.24*(i%2)+t*(moth?1.35:.35),d=(.2+.81*p)*(i%2 ? .76 : 1)
+  const x=w*Math.cos(a)*d,y=h*Math.sin(a)*d-94*t*(1-t)
+  if(badger)rockShard(x,y,i%2?9:14,a+3*t)
+  else if(moth)shadowBat(x,y-16*t,23+5*Math.cos(i),Math.sin(16*t+i))
+  else{
+   ribbon(x,y,Math.atan2(y,x),34+12*Math.cos(i),11,ice)
+   oval(x,y,5,6,'#dbffff','#2089cb',2)
+  }
+ }
+}
+function bossZone(f,ground){
+ const k=f.life/f.total,palette=bossInk[f.boss],w=W*f.radius,h=H*f.radius
+ g.save()
+ // Reserve the bell tower's corner without clipping the first playable cell.
+ g.beginPath();g.moveTo(164,0);g.lineTo(1440,0);g.lineTo(1440,664)
+ g.lineTo(0,664);g.lineTo(0,145);g.lineTo(164,145);g.closePath();g.clip()
+ g.translate(X(f.x),Y(f.y))
+ if(f.kind==='warn')warning(f,1-k,w,h,palette,ground)
+ else{
+  g.globalAlpha=Math.min(1,k*2.6)
+  bossImpact(f,reduced?.matches ? .43 : 1-k,w,h,palette,ground)
+ }
+ g.restore()
+}
+function bossPanel(s,b){
+ const {name,skill}=enemyFor(b.type,s.rules)
+ const cast=s.blasts.find(v=>v.source===b.uid)
+ const hp=b.hp/b.maxHp
+ const rim=cast&&skill?skill.color:'#e4af6a'
+ const remaining=cast?.delay??b.special
+ const timer=cast?'蓄力 '+(Math.ceil(remaining*10-1e-8)/10).toFixed(1)+' 秒':'冷却 '+Math.ceil(remaining-1e-8)+' 秒'
+ // The last playable row ends at y=604. This strip uses only the bottom margin.
+ if(smallScreen?.matches&&skill){
+  rect(12,607,1416,54,18,'#301a22fa',rim,4)
+  label(name+(b.enraged?' · 狂暴':''),190,634,41,b.enraged?'#ffd678':'#fff1ce')
+  rect(368,611,438,46,13,'#210f20','#ffc881',2)
+  rect(370,613,434*hp,42,11,b.enraged?'#de3b23':'#b62746')
+  label(b.hp+' / '+b.maxHp,587,634,40,'#fff4da')
+  label(skill.name+'　'+timer,1117,634,41,cast?'#fff6a9':'#ffdfc1')
+  return
+ }
+ rect(190,608,1060,49,19,'#301a22f5',rim,3)
+ oval(219,632,22,22,'#613626','#ffdc87',2);sprite(b.type,219,632,43)
+ label(name,b.enraged?307:340,633,23,'#fff1ce')
+ if(b.enraged){
+  rect(365,617,61,30,10,'#b72a20','#ffb770')
+  label('狂暴',395,632,20,'#ffe27a')
+ }
+ const width=skill?414:783
+ rect(436,616,width,33,13,'#210f20','#ffc881',2)
+ rect(439,619,(width-6)*hp,27,11,b.enraged?'#de3b23':'#b62746')
+ label(b.hp+' / '+b.maxHp,436+width/2,633,21,'#fff4da')
+ if(!skill)return
+ const progress=cast?1-remaining/cast.total:1-remaining/(b.enraged?skill.enragedCd:skill.cd)
+ label(skill.name,971,628,23,cast?'#fff6a9':'#ffdfc1')
+ label(timer,1148,628,21,cast?'#fff6a9':'#d5cad2')
+ rect(875,645,352,6,3,'#0f101e')
+ rect(875,645,352*bound(progress,0,1),6,3,cast?'#ffe276':skill.color)
+}
 export function draw(s,l,hover,select,pin,next,promotion,output=field){
  g=output.getContext('2d')
  g.lineJoin='round';g.lineCap='round'
@@ -907,7 +1125,9 @@ export function draw(s,l,hover,select,pin,next,promotion,output=field){
  const hovered=!select&&!pin&&pick(list,hover),focus=list.find(p=>p.a.uid===s.focus)
  const aim=ground(s,l,hover,select,pin,next,hovered)
  for(const f of s.fx){
-  if(f.kind==='spell')spell(f,true)
+  if(f.kind==='spell')spell(f,true,s.rules)
+  else if(f.kind==='shot'&&f.radius)axeSplash(f)
+  else if(f.kind==='impact')bossZone(f,true)
   else if(f.kind==='melee'&&f.unit==='hammer')hammerWave(f)
  }
  for(const f of s.fx)if(f.kind==='warn')danger(f,true)
@@ -916,7 +1136,9 @@ export function draw(s,l,hover,select,pin,next,promotion,output=field){
  if(boss)enemy(boss)
  if(!s.hero.respawn)allies.push(ally(s,s.hero))
  for(const f of s.fx){
-  if(f.kind==='spell')spell(f,false)
+  if(f.kind==='spell')spell(f,false,s.rules)
+  else if(f.kind==='shot'&&f.hero)heroShot(f,list)
+  else if(f.kind==='impact')bossZone(f,false)
   else if(f.kind==='melee')melee(f,list)
   else if(f.kind!=='warn')effect(f)
  }
@@ -940,10 +1162,5 @@ export function draw(s,l,hover,select,pin,next,promotion,output=field){
   }
  }
  for(const f of s.fx)if(f.kind==='warn')danger(f,false)
- if(boss){
-  const b=boss.a
-  rect(375,612,690,39,18,'#3c1a25','#ecbf6c')
-  rect(381,618,678*b.hp/b.maxHp,27,14,'#bc3844')
-  label(enemies[b.type].name+(b.enraged?' · 狂暴':'')+'    '+b.hp+' / '+b.maxHp,720,631,19)
- }
+ if(boss)bossPanel(s,boss.a)
 }

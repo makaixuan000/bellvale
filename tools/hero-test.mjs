@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {levels,longLevels,legacyLevels} from '../src/levels.js'
-import {act,create,heroes,isBlocked,skillLevel,skillTarget,spawn,step} from '../src/sim.js'
+import {RULES,act,create,heroes,heroFor,isBlocked,skillLevel,skillTarget,spawn,step} from '../src/sim.js'
 import {achieved,fresh,parseSave,restore} from '../src/save.js'
 import {testLevel} from './balance.mjs'
 
@@ -9,22 +9,30 @@ const cards=['coil','ranger','frost','guard','ember','mill']
 assert.deepEqual(new Set(Object.keys(heroes)),new Set(roster))
 for(const hero of roster){
  const team={hero,units:cards}
- const s=create(levels[0],0,5,team)
+ const s=create(levels[0],0,RULES,team)
+ const current=heroFor(hero)
  assert.deepEqual(s.unlocked,cards)
  assert.equal(s.hero.id,hero)
- assert.equal(s.hero.hp,heroes[hero].hp)
+ assert.equal(s.hero.hp,current.hp)
+ assert(!current.melee&&current.range>=2.5)
+ spawn(s,'owl',2,1,s.hero.x+2.5)
+ if(hero==='bear')spawn(s,'ram',2,1,s.hero.x+3.4)
+ step(s)
+ assert.equal(s.mobs[0].maxHp-s.mobs[0].hp,current.damage)
+ assert(s.fx.some(f=>f.kind==='shot'&&f.hero===hero&&f.air&&f.target===s.mobs[0].uid))
+ if(hero==='bear')assert.equal(s.mobs[1].maxHp-s.mobs[1].hp,Math.round(current.damage*current.cleave))
  assert(act(s,{type:'build',id:'bomb',col:1,row:2}))
  assert.equal(act(s,{type:'build',id:'coil',col:1,row:2}),'')
 
  for(const [id,level] of Object.entries({q:1,e:2,r:4})){
-  const a=create(levels[0],0,5,team)
-  const spec=heroes[hero].skills[id]
+  const a=create(levels[0],0,RULES,team)
+  const spec=current.skills[id]
   assert.equal(spec.level,level)
   assert.equal(skillLevel(a,id),level)
   // Control the encounter so every skill hits the same target from one tile away.
   spawn(a,'ram',2,1,a.hero.x+1)
   if(spec.icon==='flameq')spawn(a,'rat',2,1,a.hero.x+3)
-  if(heroes[hero].melee)spawn(a,'owl',2,1,a.hero.x+1)
+  spawn(a,'owl',2,1,a.hero.x+1)
   const enemy=a.mobs[0],h=a.hero
   const flyer=a.mobs.find(m=>m.type==='owl')
   h.hp-=100
@@ -46,7 +54,7 @@ for(const hero of roster){
   assert(act(a,cast),'cooldown')
   assert(a.fx.some(f=>f.kind==='spell'&&f.icon===spec.icon))
   assert(enemy.hp<before,hero+' '+id)
-  if(flyer)assert(flyer.hp<flyer.maxHp,hero+' '+id+' hits flyers')
+  assert(flyer.hp<flyer.maxHp,hero+' '+id+' hits flyers')
   if(spec.slow)assert.equal(enemy.slow,spec.slow)
   if(spec.stun)assert.equal(enemy.stun,spec.stun)
   if(spec.icon==='flameq')assert(a.mobs[1].hp<a.mobs[1].maxHp)
@@ -65,8 +73,8 @@ for(const hero of roster){
  }
 }
 
-// Airborne enemies neither occupy a build tile nor take melee hits, even on focus.
-assert(heroes.blade.period<heroes.bear.period)
+// In rules 5 the two original melee heroes still cannot strike flyers.
+assert(heroFor('blade',5).period<heroFor('bear',5).period)
 for(const hero of ['bear','blade']){
  const s=create(levels[0],0,5,{hero,units:cards})
  for(const type of ['bat','wasp','owl','gull'])spawn(s,type,2,1,3.65)
@@ -80,7 +88,8 @@ for(const hero of ['bear','blade']){
  s.towers[0].attack=1
  const [first,second,behind,distant]=s.mobs.slice(flyers.length)
  step(s)
- const spec=heroes[hero]
+ const spec=heroFor(hero,s.rules)
+ assert(spec.melee)
  assert(flyers.every(m=>m.x<3.65&&m.hp===m.maxHp))
  assert.equal(first.maxHp-first.hp,spec.damage)
  assert.equal(second.maxHp-second.hp,hero==='bear'?Math.round(spec.damage*spec.cleave):0)
@@ -90,11 +99,11 @@ for(const hero of ['bear','blade']){
  assert.equal(s.hero.attack,spec.period)
 }
 
-// All versions of 2-1 put a wall at (4,2). Rules 4 and 5 block the hero.
+// All versions of 2-1 put a wall at (4,2). Since rules 4 it blocks the hero.
 const knight={hero:'hero',units:cards}
 const crossing={x:5.5,y:2.5}
-for(const rules of [1,2,3,4,5]){
- const level=(rules===5?levels:rules===4?longLevels:legacyLevels).find(l=>l.id==='2-1')
+for(const rules of [1,2,3,4,5,6]){
+ const level=(rules>=5?levels:rules===4?longLevels:legacyLevels).find(l=>l.id==='2-1')
  const s=create(level,0,rules,knight),h=s.hero
  assert.equal(isBlocked(s,4,2),rules>=4)
  const preview=skillTarget(h,'q',crossing.x,crossing.y,s)
@@ -104,7 +113,7 @@ for(const rules of [1,2,3,4,5]){
  else assert(h.x>3.5&&h.x<4)
 }
 {
- const s=create(levels.find(l=>l.id==='2-1'),0,5,knight),h=s.hero
+ const s=create(levels.find(l=>l.id==='2-1'),0,RULES,knight),h=s.hero
  assert.equal(act(s,{type:'move',...crossing}),'')
  const before=structuredClone(s)
  assert(act(s,{type:'move',x:4.5,y:2.5}))
@@ -127,7 +136,7 @@ for(const [i,l] of levels.entries()){
  const profile=fresh()
  profile.stars.fill(3,0,i)
  profile.team=team
- const run=profile.run={i,rules:5,team,tick:0,log:[]}
+ const run=profile.run={i,rules:RULES,team,tick:0,log:[]}
  const casts=new Set()
  let checked=false
  const result=testLevel(l,'skilled',i,(tick,cmd,s)=>{
@@ -149,7 +158,7 @@ for(const [i,l] of levels.entries()){
  assert(checked,l.id+' missing checkpoint')
  assert.deepEqual(casts,new Set(['q','e','r']))
  if(i===6){
-  const win={rules:5,status:result.status}
+  const win={rules:RULES,status:result.status}
   assert(achieved(i,win,run.log))
   assert(!achieved(i,win,run.log.filter(([,cmd])=>cmd.id!=='coil')))
  }

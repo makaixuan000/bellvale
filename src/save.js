@@ -1,12 +1,12 @@
 // Save only inputs. Resume deterministically with the same 30 Hz game simulation.
 // Never use imported text as HTML, JS code or arbitrary object paths.
 import {levels,longLevels,legacyLevels} from './levels.js'
-import {create,act,step,validTeam} from './sim.js'
+import {RULES,create,act,step,validTeam} from './sim.js'
 const key='bellvale.v1'
 // Keep old replay indices untouched. Only the campaign map gains a middle stage.
 const originalSlots=[0,2,3,5,6,8]
 export const runIndex=r=>r.rules>=4?r.i:originalSlots[r.i]
-export const runLevel=r=>(r.rules===5?levels:r.rules===4?longLevels:legacyLevels)[r.i]
+export const runLevel=r=>(r.rules>=5?levels:r.rules===4?longLevels:legacyLevels)[r.i]
 export function fresh(){return {v:2,stars:levels.map(()=>0),seals:levels.map(()=>false),audio:true,run:null}}
 export const rankOf=p=>p.stars.filter(Boolean).length
 // Continue a started chapter before offering an untouched map.
@@ -41,7 +41,7 @@ export function restore(p){
     (r.rules>=4&&!canEnter(p,r.i))||!between(r.tick,0,36000)||!Array.isArray(r.log)||r.log.length>65000)throw Error('invalid run')
  // The recorded roster belongs to the run. Changing a preferred team later
  // must never change an in-progress replay or the original fixed decks.
- const expectedFields=[3,4,5].includes(r.rules)?5:r.rules===2?4:!Object.hasOwn(r,'rules')?3:0
+ const expectedFields=between(r.rules,3,RULES)?5:r.rules===2?4:!Object.hasOwn(r,'rules')?3:0
  if(!expectedFields||Object.keys(r).length!==expectedFields||(r.rules>=3&&!validTeam(r.team))||(r.rules===3&&!['hero','luna','flame'].includes(r.team.hero)))throw Error('invalid rules')
  const cached=prepared.get(r)
  if(cached){
@@ -128,7 +128,7 @@ export const goals=[
  '守住全部五路，城防未受损',
  '零漏怪，且 Q、E、R 各用至少五次'
 ]
-export function goalFor(i,rules=5){
+export function goalFor(i,rules=RULES){
  return i===6&&rules<3?'七种常驻守军各部署至少一次':goals[i]
 }
 export function achieved(i,s,log){

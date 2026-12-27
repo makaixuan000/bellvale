@@ -1,5 +1,5 @@
 import {levels} from './levels.js'
-import {create,act,step,spawn,heroes,units,MAX_UNITS} from './sim.js'
+import {RULES,create,act,step,spawn,heroes,heroFor,units,MAX_UNITS} from './sim.js'
 import {draw,icon} from './art.js'
 
 // Short roles stay visible on every card. The inspector explains where to use it.
@@ -61,7 +61,7 @@ export function moves(h){
 }
 function heroPane(d){
  const h=heroes[d.hero]
- return `<div class="rosterTitle"><b>选择英雄</b><span>全队击杀获得经验，每局从 1 级开始</span></div>
+ return `<div class="rosterTitle"><b>选择英雄</b><span>全员远程对空，全队击杀帮英雄升级</span></div>
  <div class="heroPicks">${Object.entries(heroes).map(([id,u])=>
   `<button data-code="leader:${id}" aria-pressed="${d.hero===id}">${icon(id,120)}<b>${u.name}</b><span>${u.role}</span></button>`).join('')}</div>
  <div class="heroBio"><div>生命 ${h.hp}　普攻 ${h.damage} / ${h.period} 秒　射程 ${h.range} 格</div>${h.desc}</div>${moves(h)}`
@@ -99,14 +99,14 @@ export function teamMarkup(d,runLevel,touch){
  <div class="roster"><section class="captains">${heroPane(d)}</section><section class="troops">${armyPane(d,touch)}</section></div>
  <div class="teamFooter">
  <button class="btn recommend" data-code="recommend">推荐兵牌</button>
- <button class="blue recommend" data-code="melee">近战阵容</button>
+ <button class="blue recommend" data-code="melee">近战兵阵</button>
  <div>${teamAdvice(d)}${runLevel?'<strong>开战将替换 '+runLevel.id+' 的中途存档。</strong>':''}</div>
  <button class="gold nextPick" data-code="tab:army">挑选兵牌　›</button>
  <button class="gold depart" data-code="start:${d.i}" ${!d.units.length||d.swap?'disabled':''}>${runLevel?'替换并开战':'进入战场　▶'}</button>
  </div></div>`
 }
-export function previewMarkup(id,key,back){
- const hero=heroes[id],a=hero.skills[key]
+export function previewMarkup(id,key,back,rules=RULES){
+ const hero=heroFor(id,rules),a=hero.skills[key]
  return `<h2>${hero.name} · ${a.name}</h2>
  <canvas id="arena" width="1440" height="664" aria-label="${a.name}技能演示"></canvas>
  <div class="demoCaption">${a.level} 级解锁　·　冷却 ${a.cd} 秒　·　基础伤害 ${a.damage}<br>${a.desc}</div>
@@ -115,11 +115,11 @@ export function previewMarkup(id,key,back){
 }
 // A separate, short encounter. Use the combat code for both targeting and effects.
 // No replay log, progress, cooldowns or achievements are shared with the real run.
-export function playPreview(canvas,hero,id,reduced){
- const level=levels[0],s=create(level,0,5,{hero,units:['guard']})
+export function playPreview(canvas,hero,id,reduced,rules=RULES){
+ const level=levels[0],s=create(level,0,rules,{hero,units:['guard']})
  const h=s.hero
  h.x=id==='e'?3.35:1.85
- h.level=heroes[hero].skills[id].level
+ h.level=heroFor(hero,rules).skills[id].level
  h.attack=5
  if(hero==='bear'&&id==='e')h.hp=100
  if(hero==='luna'&&id==='e'){
@@ -134,26 +134,45 @@ export function playPreview(canvas,hero,id,reduced){
  }
  for(const [row,x] of [[2,3.1],[2,4.25],[2,5.35],[1,4.55],[3,4.55]])spawn(s,id==='r'&&x===4.25?'ram':'boar',row,4,x)
  const target={x:4.4,y:2.5}
- const paint=()=>draw(s,level,{x:-2,y:-2},'',null,[],null,canvas)
  const cast=()=>act(s,{type:'skill',id,...target})
  if(reduced){
   cast()
   for(const f of s.fx)f.life=f.total*.65
-  paint()
-  return
+  return paint(canvas,s,level)
  }
+ animatePreview(canvas,s,level,66,24,cast)
+}
+export function playLord(canvas,level,id,reduced){
+ const s=create(level,0,RULES,{hero:'hero',units:['guard','ranger']})
+ s.cursor=level.waves.reduce((n,w)=>n+w.spawns.length,0)
+ s.wave=level.waves.length
+ act(s,{type:'build',id:'guard',col:4,row:1})
+ act(s,{type:'build',id:'ranger',col:1,row:3})
+ spawn(s,id,2,s.wave,5.95)
+ // Shorten the approach only. Keep the actual wind-up and impact timing.
+ s.mobs[0].special=.9
+ if(reduced){
+  for(let i=0;i<58;i++)step(s)
+  return paint(canvas,s,level)
+ }
+ animatePreview(canvas,s,level,129,30)
+}
+function paint(canvas,s,level){
+ draw(s,level,{x:-2,y:-2},'',null,[],null,canvas)
+}
+function animatePreview(canvas,s,level,duration,fps,cast){
  let frames=0,start
  function animate(now){
   if(!canvas.isConnected)return
   start??=now
-  const until=Math.min(66,Math.floor((now-start)*.024))
+  const until=Math.min(duration,Math.floor((now-start)*fps/1000))
   while(frames<until){
-   if(frames===10)cast()
+   if(frames===10)cast?.()
    step(s)
    frames++
   }
-  paint()
-  if(frames<66)requestAnimationFrame(animate)
+  paint(canvas,s,level)
+  if(frames<duration)requestAnimationFrame(animate)
  }
  requestAnimationFrame(animate)
 }

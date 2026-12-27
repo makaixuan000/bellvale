@@ -104,6 +104,12 @@ h1,h2,h3,p{margin:0}
 .panel:has(.book) .actions{margin-top:18px}
 .enemyTabs+.book article{min-height:147px;font-size:16px}
 .enemyTabs+.book i{font-size:15px}
+.book .lordCard{flex-direction:column;text-align:center;padding:14px 20px 20px;gap:10px}
+.lordCard canvas{display:block;margin:auto;filter:drop-shadow(0 5px 3px #552a1040)}
+.lordCard>div:first-child b{font-size:26px;white-space:nowrap}
+.lordStats{display:flex;flex:1;flex-direction:column;align-items:center;line-height:1.55}
+.lordStats strong{display:block;color:#982e21;font-size:1.13em;margin:10px 0 3px}
+.lordStats button{margin-top:15px}
 .typeTabs{display:flex;gap:8px;padding:7px;background:#67391f;border-radius:18px;border:2px solid #4a2618;box-shadow:inset 0 3px 5px #351b13aa,0 2px #fff3c7}
 .typeTab{flex:1;padding:10px 5px 12px;color:#ffe8b4;background:transparent;border-radius:11px;font-size:21px}
 .typeTab[aria-pressed=true]{background:linear-gradient(#ffeb98,#ffc347);color:#582808;box-shadow:inset 0 3px #ffffcf,0 3px #b76324}
@@ -141,6 +147,15 @@ h1,h2,h3,p{margin:0}
 #unitHp{font-variant-numeric:tabular-nums;font-size:.9em;color:#c7f3cf}
 
 #field{position:absolute;top:74px;left:0;touch-action:none}
+
+/* Anchor to the bell tower, clear of the playable grid starting at x=178. */
+#defense{position:absolute;top:90px;left:8px;width:151px;display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:5px;padding:5px 8px 7px;pointer-events:none;background:linear-gradient(#603521,#311a16);border:3px solid #ffcf60;border-radius:18px;box-shadow:0 0 0 2px #452414,0 5px 8px #26160485,inset 0 2px #fff3c146;color:#fff9de;text-align:center;font-weight:900;font-size:25px;line-height:1.12;font-variant-numeric:tabular-nums;text-shadow:0 2px #301411}
+#defense[data-chapter="2"]{top:139px}
+#defense::after{content:"";position:absolute;left:41%;top:100%;border:10px solid transparent;border-top:12px solid #ffcf60;filter:drop-shadow(0 2px #452414)}
+#defense canvas{grid-row:span 2;filter:drop-shadow(0 2px 2px #170607)}
+#defense b{font-size:20px;color:#ffe398;letter-spacing:3px}
+#hp{white-space:nowrap;word-spacing:-.12em}
+#defense.critical{background:linear-gradient(#d32f25,#7d100e);box-shadow:0 0 0 2px #6d1807,0 0 16px #ff391a,inset 0 2px #ffc49b73}
 
 #hud,#deck{position:absolute;left:0;right:0;display:flex;align-items:center;background:linear-gradient(0deg,#4d291e88,#70371b22),repeating-linear-gradient(175deg,#70371f 0,#7a4023 6px,#75371c 9px,#874924 19px);border:4px solid #301b19;border-width:4px 0;box-shadow:inset 0 3px #edaf5c,inset 0 -3px #bd7737,0 4px 10px #0004}
 

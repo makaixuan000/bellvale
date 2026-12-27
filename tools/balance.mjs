@@ -1,6 +1,6 @@
 // 只通过公开指令游玩。禁用时间跳跃、改钱、读取未来出兵表等捷径。
 import {levels,longLevels,legacyLevels} from '../src/levels.js'
-import {create, act, step, heroes, units, upgradeCost, skillLevel} from '../src/sim.js'
+import {RULES,create, act, step, heroFor, units, upgradeCost, skillLevel} from '../src/sim.js'
 import {draftTeam} from '../src/team.js'
 import {pathToFileURL} from 'node:url'
 
@@ -80,14 +80,22 @@ function deploy(s, layout, skilled, send, remaining) {
 
 function fight(s,skilled,send,lastWave) {
   if(!s.mobs.length || s.hero.respawn) return
-  const h=s.hero
+  const h=s.hero,spec=heroFor(h.id,s.rules)
+  const boss=s.rules>=6&&s.mobs.find(m=>m.boss)
   const near = s.mobs.filter(m=>dist(h,m)<1.8)
   const target = s.mobs.reduce((best,m)=>m.x < best.x ? m : best)
-  if(h.level>=skillLevel(s,'r') && !h.cd.r && s.mobs.length>=(skilled ? 4 : 6)){
+  if(boss&&skilled&&s.blasts.some(b=>dist(h,b)<=b.radius)){
+    // Step out of the warning circle, keeping a clear shot at the boss.
+    for(const y of [0.5,4.5,2.5]){
+      const p={x:Math.max(0.5,boss.x-2),y}
+      if(s.blasts.every(b=>dist(p,b)>b.radius)&&send({type:'move',...p}))return
+    }
+  }
+  if(h.level>=skillLevel(s,'r') && !h.cd.r && (boss||s.mobs.length>=(skilled ? 4 : 6))){
     const score = m=>s.mobs.filter(p=>dist(p,m)<2).length + (m.boss?1:0)
     const m=s.mobs.reduce((best,p)=>score(p)>score(best)?p:best)
     // Reserve the ultimate for the final wave if it cannot recharge before then.
-    if(score(m)>=3 && (s.time+heroes[h.id].skills.r.cd<=lastWave || s.time>=lastWave)){
+    if((boss||score(m)>=3) && (s.time+spec.skills.r.cd<=lastWave || s.time>=lastWave)){
       send({type:'skill',id:'r',x:m.x,y:m.y})
       return
     }
@@ -96,11 +104,14 @@ function fight(s,skilled,send,lastWave) {
     send({type:'skill',id:'e',x:h.x,y:h.y})
     return
   }
-  if(skilled && !h.cd.q && dist(h,target)<2.05 && !target.boss) {
+  const dash=h.id==='hero'
+  const reach=s.rules<6||dash?2.05:spec.skills.q.length||spec.skills.q.reach||spec.range
+  if(skilled && !h.cd.q && dist(h,target)<reach && !(boss&&dash) && (!target.boss||s.rules>=6)) {
     send({type:'skill',id:'q',x:target.x,y:target.y})
     return
   }
-  const x=Math.max(0.2,Math.min(skilled?5.9:4.4,target.x-1.15))
+  const gap=s.rules<6?1.15:boss?spec.range-0.5:1.6
+  const x=Math.max(0.2,Math.min(skilled?5.9:4.4,target.x-gap))
   const y=target.y
   if(dist(h,{x,y})>0.7) send({type:'move',x,y})
 }
@@ -112,7 +123,7 @@ export function testLevel(level,mode='skilled',rank,onCommand,team){
   const i=catalogue.indexOf(level)
   if(i<0)throw Error('未知关卡')
   rank??=i
-  const rules=catalogue===levels?5:catalogue===longLevels?4:team?3:2
+  const rules=catalogue===levels?RULES:catalogue===longLevels?4:team?3:2
   const s=create(level,rank,rules,rules>=4&&!team?recommendedTeam(i):team)
   const end=duration(level),lastWave=level.waves.at(-1).at
   const build=plan(level,s,skilled)

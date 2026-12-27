@@ -1,8 +1,9 @@
 // A DOM double, for offline module integration checks, not a browser screenshot test.
 import vm from 'node:vm'
 import assert from 'node:assert/strict'
-import {units,upgradeCost} from '../src/sim.js'
+import {enemies,heroes,units,upgradeCost} from '../src/sim.js'
 import {levels} from '../src/levels.js'
+import {restore} from '../src/save.js'
 import {draftTeam} from '../src/team.js'
 import {forms} from '../src/art.js'
 export async function smoke(markup,checkpoint){
@@ -28,8 +29,10 @@ export async function smoke(markup,checkpoint){
   pause(){this.paused=true}
  })
  const doc={hidden:false,getElementById:id=>nodes[id]??=el(id),querySelector:k=>nodes[k.slice(1)],querySelectorAll:()=>[],createElement:el,addEventListener:(n,f)=>on[n]=f}
- let render,now=0
- const context={document:doc,window:{addEventListener:(n,f)=>on[n]=f},innerWidth:1440,innerHeight:900,requestAnimationFrame:f=>render=f,
+ // The skill preview runs its own animation alongside the main loop.
+ const frames=[]
+ let now=0
+ const context={document:doc,window:{addEventListener:(n,f)=>on[n]=f},innerWidth:1440,innerHeight:900,requestAnimationFrame:f=>frames.push(f),
  localStorage:{getItem:k=>db.get(k),setItem:(k,v)=>db.set(k,v)},setTimeout:noop,clearTimeout:noop,
  Image:class {set src(x){this.naturalWidth=1254;this.naturalHeight=420;this.onload()}},console}
  db.set('bellvale.v1',checkpoint)
@@ -43,7 +46,7 @@ export async function smoke(markup,checkpoint){
  }
  const pointer=(x,y,button=0)=>nodes.field.onpointerdown({clientX:x,clientY:y,button})
  const key=key=>on.keydown({key,preventDefault:noop})
- const run=n=>{while(n-->0)render(now+=100)}
+ const run=n=>{while(n-->0){now+=100;for(const f of frames.splice(0))f(now)}}
  const checkTrack=name=>{
   assert(bgm.src.endsWith('/'+name+'.mp3'),bgm.src+' expected '+name)
   assert.equal(bgm.paused,false)
@@ -57,8 +60,16 @@ export async function smoke(markup,checkpoint){
  click('brief:1');click('close');run(4);checkTrack('valley')
  assert(nodes.modal.hidden&&nodes.battle.hidden&&!nodes.page.hidden)
  assert.deepEqual([...nodes.page.innerHTML.matchAll(/class="waveCount">(\d+) 波/g)].map(m=>+m[1]),levels.map(l=>l.waves.length))
- click('brief:0');click('prepare:0');click('leader:luna')
- assert(nodes.modal.innerHTML.includes('星愈'))
+ click('brief:0');click('prepare:0')
+ for(const [id,h] of Object.entries(heroes)){
+  click('leader:'+id)
+  assert(nodes.modal.innerHTML.includes(h.desc))
+  click('preview:q')
+  assert(nodes.modal.innerHTML.includes(h.skills.q.desc))
+  nodes.arena.isConnected=true
+  run(30)
+  click('formation')
+ }
  const recruits=['spear','hammer','fang','wing']
  const deck=draftTeam(0,null,true).units
  const checkSelection=expected=>{
@@ -77,6 +88,11 @@ export async function smoke(markup,checkpoint){
  checkSelection(deck.map(id=>id==='wing'?'guard':id))
  click('melee');checkSelection(deck)
  click('start:0');key(' ')
+ const battle=markup.match(/<section[^>]*id="battle"[^>]*>[\s\S]*?<\/section>/)[0]
+ assert.match(battle,/<div\b[^>]*id="defense"/)
+ for(const part of ['data-icon="heart"','城防','id="hp"'])assert(nodes.defense.innerHTML.includes(part))
+ assert.doesNotMatch(nodes.hud.innerHTML,/data-icon="heart"|id="hp"/)
+ assert.equal(nodes.hp.textContent,'12 / 12')
  assert(nodes.deck.innerHTML.includes('data-icon="flameq"'))
  assert.deepEqual([...nodes.deck.innerHTML.matchAll(/data-code="card:(\w+)"/g)].map(m=>m[1]),deck)
  key('r');assert(nodes.notice.textContent.includes('4 级解锁'))
@@ -102,7 +118,16 @@ export async function smoke(markup,checkpoint){
    assert(painted.has(id+suffix),'Missing tier icon '+id+suffix)
   }
  }
- click('book');click('enemy');click('pause')
+ click('book');click('enemy');click('enemy:boss')
+ for(const [id,boss] of Object.entries(enemies))if(boss.boss){
+  assert(nodes.modal.innerHTML.includes(boss.skill.name))
+  click('showLord:'+id)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert(nodes.modal.innerHTML.includes(boss.desc))
+  run(45)
+  click('enemy:boss')
+ }
+ click('pause')
  const prev=nodes.clock.textContent
  click('home');run(5);checkTrack('valley')
  click('resume');run(5);checkTrack('orchard')
@@ -133,9 +158,17 @@ export async function smoke(markup,checkpoint){
   assert(nodes.wave.textContent.startsWith('1 / '+levels[i].waves.length))
   const runSave=JSON.parse(db.get('bellvale.v1')).run
   assert.equal(runSave.i,i)
-  assert.equal(runSave.rules,5)
+  assert.equal(runSave.rules,6)
+  // Leave a lane undefended until the first leak, then compare with the saved battle.
+  if(i===6)for(let n=0;n<levels[i].blessings[0]*10&&nodes.hp.textContent==='12 / 12';n++)run(1)
   click('pause');click('home');run(5);checkTrack('valley')
+  const {s}=restore(JSON.parse(db.get('bellvale.v1')))
+  if(i===6)assert(s.hp<s.maxHp)
+  const hp=s.hp+' / '+s.maxHp
+  assert.equal(nodes.hp.textContent,hp)
+  delete nodes.hp // The real DOM replaces the span on resume.
   click('resume');run(5);checkTrack(track)
+  assert.equal(nodes.hp.textContent,hp)
  }
  // Muting from the pause menu persists when returning to the title track.
  click('pause');click('sound');click('home');run(5)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {fresh,parseSave,restore,read,persist,runIndex,runLevel,canEnter,nextStage,rankOf} from '../src/save.js'
 import {levels,longLevels} from '../src/levels.js'
-import {act,create,step} from '../src/sim.js'
+import {RULES,act,create,step} from '../src/sim.js'
 import {recommendedTeam,testLevel} from './balance.mjs'
 
 const profile=fresh()
@@ -82,7 +82,7 @@ for(const first of [0,3,6]){
  assert(canEnter(p,first))
  for(const i of [first+1,first+2]){
   assert(!canEnter(p,i))
-  for(const rules of [4,5])assert.throws(()=>roundTrip({...p,run:{i,tick:1,log:[],rules,team}}))
+  for(const rules of [4,5,6])assert.throws(()=>roundTrip({...p,run:{i,tick:1,log:[],rules,team}}))
   const skipped=fresh()
   skipped.stars[i]=1
   assert.throws(()=>roundTrip(skipped))
@@ -98,9 +98,9 @@ for(const first of [0,3,6]){
 // Open the islands from a blank save and resume at the first blessing.
 {
  const p=fresh(),i=6,team=recommendedTeam(i),l=levels[i]
- const s=create(l,0,5,team)
+ const s=create(l,0,RULES,team)
  const order={type:'build',id:'mill',row:2,col:0}
- const run=p.run={i,rules:5,team,tick:0,log:[[0,order]]}
+ const run=p.run={i,rules:RULES,team,tick:0,log:[[0,order]]}
  assert.equal(act(s,order),'')
  while(run.tick<l.blessings[0]*30){step(s);run.tick++}
  const copy=roundTrip(p)
@@ -108,6 +108,18 @@ for(const first of [0,3,6]){
  assert.equal(runIndex(copy.run),i)
  assert.equal(runLevel(copy.run),l)
  assert.equal(s.status,'choice')
+ assert.deepEqual(restore(copy).s,s)
+}
+// Rules 5 uses the current maps but the old attacks. Resume mid-swing.
+for(const hero of ['bear','blade']){
+ const team={hero,units:['guard']},s=create(levels[0],0,5,team)
+ const run={i:0,rules:5,team,tick:0,log:[]}
+ while(s.time<levels[0].blessings[0]&&!s.fx.some(f=>f.kind==='slash')){
+  step(s);run.tick++
+ }
+ assert(s.fx.some(f=>f.kind==='slash'))
+ const copy=roundTrip({...fresh(),run})
+ assert.equal(runLevel(copy.run),levels[0])
  assert.deepEqual(restore(copy).s,s)
 }
 // The same stage IDs formerly had ten waves. Restore an actual rules-4 input

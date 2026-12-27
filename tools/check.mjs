@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {levels} from '../src/levels.js'
-import {enemies,units,act,step,create,spawn} from '../src/sim.js'
+import {RULES,enemies,units,act,step,create,spawn} from '../src/sim.js'
 import {restore,fresh,parseSave,achieved} from '../src/save.js'
 import {testLevel,recommendedTeam,duration,onTime} from './balance.mjs'
 import {bundle} from './build.mjs'
@@ -10,6 +10,7 @@ import {smoke} from './smoke.mjs'
 import './save-test.mjs'
 import './hero-test.mjs'
 import './melee-test.mjs'
+import './boss-test.mjs'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const markup=bundle()
 assert(!markup.includes('type="module"')&&markup.includes('const __main='))
@@ -47,10 +48,10 @@ for(const [i,l] of levels.entries()){
  assert.equal(l.chapter,1+Math.floor(i/3))
  assert(l.terrain&&l.rocks.length&&l.rocks.every(([c,r])=>l.blocked.some(([x,y])=>c===x&&r===y)))
  assert.equal(new Set(l.blocked.map(pair=>pair.join())).size,l.blocked.length)
- const income=create(l,0,5,recommendedTeam(i))
+ const income=create(l,0,RULES,recommendedTeam(i))
  for(let tick=0;tick<30;tick++)step(income)
  assert.equal(income.coins,l.coins+l.income)
- const probe=create(l,0,5,recommendedTeam(i))
+ const probe=create(l,0,RULES,recommendedTeam(i))
  const spawns=l.waves.flatMap((w,j)=>{
   assert.equal(w.at,j*60)
   assert(w.spawns.length&&w.hint&&w.name)
@@ -97,16 +98,17 @@ for(const [i,l] of levels.entries()){
  assert(skilled.moves.upgrade>0,l.id+' no promotions')
  assert.equal(testLevel(l,'idle',i).status,'lose')
  const casual=testLevel(l,'casual',i)
- // Compare a real, uninterrupted playthrough to three serialized mid-run restores.
- const p=fresh(),a=create(l,i,5,team)
+ // Include a live boss warning so a reload must preserve its aim and countdown.
+ const p=fresh(),a=create(l,i,RULES,team)
  p.stars=p.stars.map((_,j)=>j<i?3:0)
- p.run={i,rules:5,team,tick:0,log:[]}
+ p.run={i,rules:RULES,team,tick:0,log:[]}
  const checkpoints=new Set([l.blessings[0]*30,l.blessings[1]*30+1,final.at*30])
- let j=0
+ let j=0,awaitingWarning=bossStage
  for(let t=0;t<skilled.ticks;t++){
-  if(checkpoints.delete(t)){
+  if(checkpoints.delete(t)||awaitingWarning&&a.blasts.length){
    const copy=parseSave(JSON.stringify(p))
    assert.deepEqual(restore(copy).s,a)
+   if(a.blasts.length)awaitingWarning=false
    if(t===l.blessings[0]*30)assert.equal(a.status,'choice')
    if(bossStage&&t===final.at*30)assert(a.mobs.some(m=>m.boss))
   }
@@ -117,6 +119,7 @@ for(const [i,l] of levels.entries()){
   step(a,{},1/30);p.run.tick++
  }
  assert.equal(checkpoints.size,0)
+ assert(!awaitingWarning,l.id+' missing boss skill')
  assert.equal(j,log.length)
  assert.equal(a.status,'win')
  if(i===0){
@@ -137,13 +140,13 @@ archers[4][0]++
 assert(!achieved(0,{status:'win'},archers))
 // Both short and long campaigns require five casts per skill without a leak.
 const casts=Array.from({length:5},(_,t)=>['q','e','r'].map(id=>[t,{type:'skill',id}])).flat()
-for(const rules of [4,5]){
+for(const rules of [4,5,6]){
  const finale={status:'win',rules,leaks:0}
  assert(achieved(8,finale,casts))
  assert(!achieved(8,finale,casts.slice(0,-1)))
  assert(!achieved(8,{...finale,leaks:1},casts))
 }
-const s=create(levels[0],0,5,recommendedTeam(0)),build={type:'build',id:'ranger',col:1,row:2}
+const s=create(levels[0],0,RULES,recommendedTeam(0)),build={type:'build',id:'ranger',col:1,row:2}
 assert.equal(act(s,build),'')
 const money=s.coins
 assert(act(s,build));assert.equal(s.coins,money)
@@ -160,4 +163,4 @@ for(const rules of [1,2]){
  assert.equal(s.hero.invuln,rules===1 ? 0.95 : 2)
 }
 await smoke(markup,checkpoint)
-console.log('OK:',count,'spawns, all seals, 12 cards, melee combat, save replays, bundle and controls.')
+console.log('OK:',count,'spawns, all seals, ranged heroes, melee cards, boss skills, save replays, bundle and controls.')

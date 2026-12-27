@@ -1,6 +1,8 @@
 // 铃谷守卫战 • deterministic battle rules. All geometry in tile widths, clocks in seconds.
 import { levels, longLevels, legacyLevels } from './levels.js'
 
+export const RULES=6
+
 export const units = {
   mill:   { name: '磨坊',   cost:75,  cd:12, hp:120, range:0,    period:10,   desc:'每 10 秒产 8 金，最多 3 座。' },
   ranger: { name: '弓手',   cost:100, cd:5,  hp:135, range:6.5,  period:1,    damage:16, desc:'向前射击本路，射程远，可对空。' },
@@ -20,7 +22,8 @@ export const units = {
     desc:'优先攻击本路飞怪，对空伤害翻倍，也能打地面。' }
 }
 
-export const enemies = {
+// Rules 1–5 must replay with their original combat stats, skill shapes and effects.
+const classicEnemies = {
   rat:    { name:'拾荒鼠',   hp:90,   speed:0.28,  damage:16, leak:1, xp:1, gold:3, desc:'成群冲击，适合用范围技能解决。' },
   boar:   { name:'冲锋野猪', hp:125,  speed:0.48,  damage:23, leak:1, xp:1, gold:4, desc:'移动很快，撞到第一个目标时双倍伤害。' },
   shell:  { name:'石甲虫',   hp:220,  speed:0.17,  damage:26, leak:2, xp:2, gold:5, desc:'物理伤害减半，法术和英雄技能无视护甲。' },
@@ -37,8 +40,30 @@ export const enemies = {
   moth:   { name:'月蛾女王', hp:7450, speed:0.115, damage:44, leak:12, xp:8, gold:30, boss:true, desc:'沿地面推进，周期召来两路翼蝠。' },
   crab:   { name:'铁钳海盗', hp:11000, speed:0.112, damage:68, leak:12, xp:8, gold:30, boss:true, desc:'双重轰击前后排，半血后进入狂暴。' }
 }
+const bossTiming={first:3,delay:2.4,cd:12,enragedCd:9}
+export const enemies = {
+  ...classicEnemies,
+  badger:{
+    ...classicEnemies.badger,hp:7200,speed:0.09,damage:85,
+    skill:{...bossTiming,name:'撼地重击',damage:110,radius:1.14,color:'#ff733d'},
+    desc:'重砸最前排。让盾卫顶在前面，和后排隔开一格。'
+  },
+  moth:{
+    ...classicEnemies.moth,hp:11000,speed:0.08,damage:100,
+    skill:{...bossTiming,name:'月影蝠群',damage:100,radius:1.12,color:'#c98aff'},
+    desc:'召来两路翼蝠，锁定英雄。看见紫圈就移出圈外。'
+  },
+  crab:{
+    ...classicEnemies.crab,hp:16000,speed:0.075,damage:120,
+    skill:{...bossTiming,name:'双潮轰击',damage:125,radius:1.05,color:'#ff4f49'},
+    desc:'同时炮击最前排和最后排。分散部署，半血后轰击更频繁。'
+  }
+}
+export function enemyFor(id,rules=RULES) {
+  return (rules>=6?enemies:classicEnemies)[id]
+}
 export const isFlying = id => !!enemies[id]?.flying
-export const heroes = {
+const classicHeroes = {
   hero:{
     name:'铃骑士',role:'突进控制',desc:'生命高，能冲进敌群拦路，再用寒潮减速。普攻造成物理伤害。',
     hp:180,range:2.6,damage:13,period:0.5,color:'#fff29a',
@@ -85,6 +110,38 @@ export const heroes = {
     }
   }
 }
+export const heroes = {
+  ...classicHeroes,
+  hero:{
+    ...classicHeroes.hero,role:'远程控制',range:3,damage:15,
+    desc:'远程剑光能击落飞怪。用霜钟拖住敌群，留闪击躲开领主的重击。',
+    skills:{...classicHeroes.hero.skills,
+      q:{...classicHeroes.hero.skills.q,desc:'向指定方向闪避最多 2.1 格，短暂无敌，击晕沿途敌人。'}
+    }
+  },
+  luna:{
+    ...classicHeroes.luna,range:3.1,
+    desc:'远程法术无视护甲，附带 1 秒减速。可从后排治疗附近的友军。'
+  },
+  bear:{
+    name:'飞斧战士',role:'远程溅射',hp:250,range:3.2,damage:24,period:0.8,color:'#ffc563',
+    splash:1.08,cleave:0.65,
+    desc:'掷出飞斧，落点周围 1.08 格内的其他敌人也会受到 65% 的物理伤害。',
+    skills:{...classicHeroes.bear.skills,
+      q:{name:'旋风飞斧',icon:'bearq',level:1,cd:6,reach:4.5,radius:1.2,damage:88,color:'#ffad4b',desc:'向 4.5 格内的目标投出飞斧，落点周围 1.2 格内造成 88 伤害。'}
+    }
+  },
+  blade:{
+    name:'竹影剑仙',role:'远程连射',hp:170,range:3.5,damage:11,period:0.33,color:'#a2ffdb',
+    desc:'连续发出剑气，快速集火单个目标。遭到围攻时用剑刃旋风脱身。',
+    skills:{...classicHeroes.blade.skills,
+      q:{...classicHeroes.blade.skills.q,length:4.8,desc:'朝目标方向发出 4.8 格剑气，沿途敌人各受 72 伤害。'}
+    }
+  }
+}
+export function heroFor(id,rules=RULES) {
+  return (rules>=6?heroes:classicHeroes)[id]
+}
 export const MAX_UNITS=6
 export function validTeam(team) {
   if(!team||typeof team!=='object'||Array.isArray(team)||Object.keys(team).length!==2||
@@ -95,7 +152,7 @@ export function validTeam(team) {
 }
 // Legacy saves replay with all three knight abilities available from the start.
 export function skillLevel(s,id) {
-  return s.rules>=3?heroes[s.hero.id].skills[id].level:1
+  return s.rules>=3?heroFor(s.hero.id,s.rules).skills[id].level:1
 }
 export const perks = {
   purse:{name:'丰收礼',desc:'立得 230 金，每座磨坊每轮再多产 3 金。'},
@@ -145,13 +202,13 @@ const organicColor='#97ff9a'
 const goldColor='#ffe18b'
 const frostColor='#99eeff'
 
-export function create(level,rank=0,rules=5,team) {
+export function create(level,rank=0,rules=RULES,team) {
   if(rules>=3&&!validTeam(team)) throw Error('invalid team')
   const unlocked=rules>=3?team.units.slice():classicUnits.slice(0,lineups[level.id])
   // Original decks keep the same eight cooldowns when replayed, even under rules 4.
   const extended=unlocked.some(k=>!classicUnits.includes(k))
   if(extended&&rules<4) throw Error('invalid legacy team')
-  const id=rules>=3?team.hero:'hero',hp=heroes[id].hp
+  const id=rules>=3?team.hero:'hero',hp=heroFor(id,rules).hp
   const maxRank=rules>=4?levels.length:legacyLevels.length
   const s={
     levelId:level.id, rules, rank:clamp(Math.trunc(rank)||0,0,maxRank), time:0, coins:level.coins, hp:baseHp,maxHp:baseHp,kills:0,wave:1,
@@ -342,10 +399,10 @@ function wavePower(s,wave) {
   return 1+0.09*(wave-1)+pressure*Math.max(0,wave-3)+start
 }
 export function spawn(s,type,row,wave,entry=7.55) {
-  const spec=enemies[type], boss=!!spec.boss
+  const spec=enemyFor(type,s.rules), boss=!!spec.boss
   const hp=Math.round(spec.hp*(boss?1:wavePower(s,wave)))
   s.mobs.push({uid:s.serial++,type,row,x:entry,y:row+0.5,hp,maxHp:hp,boss,
-    slow:0,stun:0,face:-1,swing:0,attack:0,special:boss||type==='sprout'?4:3,first:true,enraged:false})
+    slow:0,stun:0,face:-1,swing:0,attack:0,special:spec.skill?.first??(boss||type==='sprout'?4:3),first:true,enraged:false})
 }
 function damage(s,m,amount,physical=false,color='#ffd194') {
   if(!alive(m)) return
@@ -354,9 +411,9 @@ function damage(s,m,amount,physical=false,color='#ffd194') {
   if(s.focus===m.uid&&has(s,'focus')) amount*=1.35
   if(has(s,'hunter')&&(m.boss||m.hp<m.maxHp*0.5)) amount*=1.5
   m.hp=Math.max(0,m.hp-Math.round(amount*(1+0.02*s.rank)))
-  effect(s,'hit',m,0.14,color)
+  if(color!==null) effect(s,'hit',m,0.14,color)
   if(m.hp>0) return
-  const spec=enemies[m.type]
+  const spec=enemyFor(m.type,s.rules)
   s.kills++
   const reward=spec.gold*(rowEffect(s,'bounty',m.row)?2:1)
   s.coins+=reward
@@ -370,7 +427,7 @@ function damage(s,m,amount,physical=false,color='#ffd194') {
     h.nextXp+=s.rules>=5&&h.level<4?2:4
     h.maxHp+=16
     if(!h.respawn) h.hp=Math.min(h.maxHp,h.hp+60)
-    const learned=s.rules>=3&&Object.values(heroes[h.id].skills).find(skill=>skill.level===h.level)
+    const learned=s.rules>=3&&Object.values(heroFor(h.id,s.rules).skills).find(skill=>skill.level===h.level)
     text(s,h,learned?'解锁 '+learned.name:'Lv.'+h.level,learned?goldColor:organicColor)
     ring(s,h,0.90,organicColor)
   }
@@ -387,7 +444,7 @@ function blast(s,p,radius,amount,stun,slow,color,showRing=true) {
 // Both the aiming overlay and the simulation use these exact endpoints.
 export function skillTarget(h,id,x,y,s) {
   if(id==='e') return {x:h.x,y:h.y}
-  const {length,reach}=heroes[h.id].skills[id]
+  const {length,reach}=heroFor(h.id,s?.rules).skills[id]
   const p={x:Number.isFinite(x)?clamp(x,0,7):h.x+h.face*2,y:Number.isFinite(y)?clamp(y,0,5):h.y}
   let dx=p.x-h.x,dy=p.y-h.y
   if(reach) {
@@ -410,7 +467,7 @@ export function skillTarget(h,id,x,y,s) {
   return {x:h.x+dx*k,y:h.y+dy*k}
 }
 function cast(s,id,x,y) {
-  const h=s.hero,skills=heroes[h.id].skills
+  const h=s.hero,skills=heroFor(h.id,s.rules).skills
   if(!Object.hasOwn(skills,id)) return '技能不存在'
   const spec=skills[id],level=skillLevel(s,id)
   if(h.level<level) return '英雄达到 '+level+' 级解锁'+spec.name
@@ -513,7 +570,7 @@ function heroTick(s,input,dt) {
     if(Math.abs(dx)>0.01) h.face=dx<0?-1:1
   }
   if(h.attack>0) return
-  const spec=heroes[h.id]
+  const spec=heroFor(h.id,s.rules)
   let closest=Infinity,target=null
   for(const m of s.mobs) {
     if(!alive(m)||spec.melee&&isFlying(m.type)) continue
@@ -535,9 +592,17 @@ function heroTick(s,input,dt) {
     }
     return
   }
-  beam(s,'shot',h,target,spec.color)
+  if(s.rules>=6) {
+    effect(s,'shot',h,h.id==='bear'||h.id==='blade'?0.3:0.22,spec.color,{
+      hero:h.id,target:target.uid,air:isFlying(target.type),radius:spec.splash||0,x2:target.x,y2:target.y
+    })
+  } else beam(s,'shot',h,target,spec.color)
   if(h.id==='luna') target.slow=Math.max(target.slow,1)
-  damage(s,target,power,h.id!=='luna')
+  // New hero projectiles draw the hit flash at the end of their flight.
+  damage(s,target,power,h.id!=='luna',s.rules>=6?null:undefined)
+  if(spec.splash) for(const m of s.mobs) {
+    if(m!==target&&alive(m)&&dist(target,m)<=spec.splash) damage(s,m,power*spec.cleave,true)
+  }
 }
 
 function meleeAttack(s,t,period,power) {
@@ -650,18 +715,21 @@ function operate(s,t,dt) {
   }
 }
 
-function mark(s,m,p,radius,damage) {
-  const delay=2.35
+function mark(s,m,p,radius,damage,skill) {
+  // Freeze the target point at cast time. The same circle drives art and damage.
+  const delay=skill?.delay??2.35
   const b={x:p.x,y:p.y,radius,damage,delay,source:m.uid}
+  if(skill) Object.assign(b,{boss:m.type,skill:skill.name,color:skill.color,total:delay,x2:m.x,y2:m.y})
   s.blasts.push(b)
-  effect(s,'warn',p,delay,'#ff5239',{radius,source:m.uid})
+  effect(s,'warn',p,delay,skill?.color??'#ff5239',skill?b:{radius,source:m.uid})
 }
 function special(s,m,dt) {
+  const skill=enemyFor(m.type,s.rules).skill
   m.special=dec(m.special,dt)
   if(m.boss&&!m.enraged&&m.hp<=m.maxHp/2) {
     m.enraged=true
     text(s,m,'狂暴','#ff927f')
-    m.special=Math.min(m.special,1)
+    m.special=Math.min(m.special,skill?.enragedCd??1)
   }
   if(m.special>0) return
   if(m.type==='sprout') {
@@ -677,15 +745,27 @@ function special(s,m,dt) {
       if(ally!==m&&dist(m,ally)<=1.5) heal(s,ally,Math.min(45,Math.round(ally.maxHp*0.15)))
     }
   } else if(m.boss) {
-    m.special=m.enraged?7:10
+    m.special=m.enraged?(skill?.enragedCd??7):(skill?.cd??10)
     if(m.type==='moth') {
       const n=Math.floor(s.time/10)%2
       spawn(s,'bat',n,s.wave);spawn(s,'bat',4-n,s.wave)
-      text(s,m,'召唤翼蝠','#ffbcc2')
+      if(skill) mark(s,m,s.hero,skill.radius,skill.damage,skill)
+      else text(s,m,'召唤翼蝠','#ffbcc2')
     } else {
       const targets=s.towers.filter(alive).sort((a,b)=>b.x-a.x||a.uid-b.uid)
-      mark(s,m,targets[0]||s.hero,1.14,m.type==='badger'?65:90)
-      if(m.type==='crab') mark(s,m,targets.length>1?targets.at(-1):s.hero,1.05,75)
+      const front=targets[0]||s.hero
+      if(!skill) {
+        mark(s,m,front,1.14,m.type==='badger'?65:90)
+        if(m.type==='crab') mark(s,m,targets.length>1?targets.at(-1):s.hero,1.05,75)
+        return
+      }
+      mark(s,m,front,skill.radius,skill.damage,skill)
+      if(m.type==='crab') {
+        let rear=targets.length>1?targets.at(-1):s.hero
+        // With no separate rear guard, keep the two shells on distinct tiles.
+        if(dist(front,rear)<0.5) rear={x:front.x>3.5?0.5:6.5,y:front.y}
+        mark(s,m,rear,skill.radius,skill.damage,skill)
+      }
     }
   }
 }
@@ -695,7 +775,7 @@ function approach(s,m,dt) {
   m.stun=dec(m.stun,dt);m.slow=dec(m.slow,dt)
   if(m.stun>0) return
   if(m.boss||m.type==='shaman'||m.type==='sprout') special(s,m,dt)
-  const spec=enemies[m.type]
+  const spec=enemyFor(m.type,s.rules)
   if(!isFlying(m.type)) {
     let block=null
     for(const a of s.towers) {
@@ -719,7 +799,8 @@ function approach(s,m,dt) {
     }
   }
   const slow=m.slow>0?(m.boss?0.8:0.55):1
-  m.x-=dt*spec.speed*slow*(m.enraged?1.3:1)*(rowEffect(s,'haste',m.row)?1.3:1)
+  const rageSpeed=s.rules>=6?1.2:1.3
+  m.x-=dt*spec.speed*slow*(m.enraged?rageSpeed:1)*(rowEffect(s,'haste',m.row)?1.3:1)
   if(m.x<=0) {
     s.hp=Math.max(0,s.hp-spec.leak)
     s.leaks++
@@ -761,7 +842,8 @@ export function step(s,input={},dt=1/30) {
   for(const b of s.blasts) {
     b.delay=dec(b.delay,dt)
     if(b.delay>0||!s.mobs.some(m=>m.uid===b.source&&alive(m))) continue
-    ring(s,b,b.radius,'#ff663e')
+    if(b.boss) effect(s,'impact',b,0.55,b.color,{...b,total:0.55})
+    else ring(s,b,b.radius,'#ff663e')
     for(const a of [s.hero,...s.towers]) if(dist(b,a)<=b.radius) hurt(s,a,b.damage)
   }
   s.blasts=s.blasts.filter(b=>b.delay>0)
