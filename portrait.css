@@ -58,6 +58,21 @@
   .book,.help {font-size:inherit}
   .help b,.book b,.choice b,.stat b {font-size:1.15em;margin:0}
   .book i {font-size:.87em}
+  .typeTabs {flex-wrap:wrap;gap:3px;padding:5px;border-radius:13px}
+  .typeTab {font-size:1em;flex:1 1 22%;padding:7px 2px 9px;border-radius:9px}
+  .formCards {gap:clamp(4px,1.75vw,14px);margin:16px 0 13px}
+  .formCard {border-radius:12px;border-width:2px;box-shadow:0 2px 0 var(--ink)}
+  .formStage {gap:7px;padding:0 0 10px}
+  .formStage span {font-size:.9em;padding:3px 12px 4px;border-radius:0 0 11px 11px}
+  .formStage canvas {width:93%!important;height:auto!important;filter:drop-shadow(0 3px 1px #47261144)}
+  .formCard h3 {font-size:clamp(12px,3.4vw,21px);margin:9px 0 5px}
+  .formStats,.price {font-size:clamp(11px,3.1vw,17px)}
+  .formStats {flex-direction:column;gap:2px}
+  .formStats span {padding:0}
+  .formStats span+span {border:0}
+  .price {margin-top:8px;gap:2px;padding:7px 0}
+  .price canvas {width:1.1em!important;height:auto!important}
+  .formNote {font-size:.86em}
   .choice {display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;flex:1 1 100%;height:auto;text-align:left}
   .choice canvas {grid-row:1/3}
   .stat {padding:10px 2px;font-size:.88em}
@@ -86,6 +101,10 @@
   }
   #pop .small {font-size:1em}
   #pop .actions {margin:5px}
+  .formStrip canvas {width:min(13vw,6dvh)!important;height:auto!important}
+  .formStrip,.nextForm {gap:6px}
+  .formStrip b {display:inline}
+  #unitHp {display:block}
   #deck {
     grid-row:4;display:grid;grid-template: minmax(0,1fr) minmax(0,2fr) / 36% 1fr;
     gap:1.5dvh 2vw;padding:1.6dvh 2.5vw max(2dvh,env(safe-area-inset-bottom));font-size:clamp(12px,3.5vw,18px);
@@ -104,6 +123,10 @@
   .card small,.skill small {display:none}
   .card.selected,.skill.selected {transform:none;box-shadow:0 0 0 3px #fff9c1,0 0 15px #ffb812}
   @media (max-height:630px) {
+    .formStrip {font-size:12px}
+    #unitHp {display:inline;margin-left:5px}
+    #pop .small {padding-block:5px 7px;min-height:32px}
+    .formStrip canvas {width:30px!important}
     #deck .row {height:100%}
     .deckhint {display:none}
     #hud {padding:4px 1.5vw 8px;gap:3px}
@@ -112,6 +135,9 @@
     #pop .actions {margin:3px}
   }
   @media (max-height:550px) {
+    .price canvas {display:none}
+    .formStrip canvas {width:24px!important}
+    .nextForm {font-size:20px}
     #game {--hud:78px;--banner:36px;--board:31dvh}
     #hud {padding:3px 1.5vw 6px}
     .meter {padding:2px 4px}

@@ -58,7 +58,7 @@ const has=(s,id)=>s.picked.includes(id)
 const tileOk=(col,row)=>Number.isInteger(col)&&Number.isInteger(row)&&col>=0&&col<7&&row>=0&&row<5
 const rowEffect=(s,kind,row)=>catalogue.get(s.levelId).level.events.some(a=>a.kind===kind&&a.at<=s.time&&s.time<a.end&&a.rows.includes(row))
 const alive=u=>u.hp>0
-const multiplier=[0,1,1.65,2.55]
+export const multiplier=[0,1,1.65,2.55]
 const baseHp=12
 const organicColor='#97ff9a'
 const goldColor='#ffe18b'
@@ -159,8 +159,6 @@ export function act(s,cmd) {
       if(s.coins<cost) return '还差 '+(cost-s.coins)+' 金'
       s.coins-=cost;t.spent+=cost;t.tier++
       fortify(s,t)
-      text(s,t,'升至 '+t.tier+' 阶')
-      ring(s,t,0.72,goldColor)
     }
     return ''
   }

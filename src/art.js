@@ -1,5 +1,27 @@
 import {attackRange,units,enemies} from './sim.js'
 const sprites={}, fields=[]
+// Column order in forms.webp. Top row is tier two, bottom row is tier three.
+export const forms={
+ mill:['丰收磨坊','金穗风车堡'],
+ ranger:['精锐弓手','翠羽神射手'],
+ guard:['精钢盾卫','金翼圣盾卫'],
+ ember:['焰心术师','凤火大法师'],
+ frost:['冰晶法师','霜冠大法师'],
+ priest:['翠玉牧师','圣翼大祭司'],
+ coil:['聚能雷塔','风暴尖塔']
+}
+const spriteId=(id,tier)=>tier>1?id+tier:id
+function sliceForms(im){
+ const side=im.naturalHeight/2
+ for(const [index,id] of Object.keys(forms).entries()){
+  for(const tier of [2,3]){
+   const frame=document.createElement('canvas')
+   frame.width=frame.height=side
+   frame.getContext('2d').drawImage(im,index*side,(tier-2)*side,side,side,0,0,side,side)
+   sprites[spriteId(id,tier)]=frame
+  }
+ }
+}
 const itemBoxes={
  stump:[9,35,401,345],mushroom:[420,22,409,362],beach:[838,17,412,369],
  q:[7,411,401,393],e:[421,402,399,410],r:[841,404,407,403],
@@ -37,7 +59,8 @@ const ready=new Set(),requests=new Map()
 function prepare(file){
  if(!requests.has(file)){
   const request=image(file).then(im=>{
-   if(sheets[file])slice(im,sheets[file])
+   if(file==='forms')sliceForms(im)
+   else if(sheets[file])slice(im,sheets[file])
    else fields[Number(file.at(-1))-1]=im
    ready.add(file)
   }).finally(()=>requests.delete(file))
@@ -53,8 +76,8 @@ export function loadArt(files,progress){
  progress?.(loaded/files.length)
  return Promise.all(missing.map(file=>prepare(file).then(()=>progress?.(++loaded/files.length))))
 }
-export function icon(id,n=88){
- return '<canvas data-icon="'+id+'" width="'+(n*2)+'" height="'+(n*2)+'" style="width:'+n+'px;height:'+n+'px"></canvas>'
+export function icon(id,n=88,tier=1){
+ return '<canvas data-icon="'+spriteId(id,tier)+'" width="'+(n*2)+'" height="'+(n*2)+'" style="width:'+n+'px;height:'+n+'px"></canvas>'
 }
 export function paintIcons(parent){
  for(const c of parent.querySelectorAll('[data-icon]')){
@@ -209,7 +232,25 @@ function bar(a,x,y,w,color){
  rect(x-w/2,y,w,8,4,'#321f1b','#40251e',1)
  rect(x-w/2+1,y+1,(w-2)*a.hp/a.maxHp,6,3,color)
 }
-function ally(s,a){
+function flare(x,y,progress,tier){
+ const radius=27+progress*42
+ g.save()
+ g.globalAlpha=1-progress
+ oval(x,y+32,radius,radius*.36,null,'#ffdd60',4)
+ const count=tier===3?12:7
+ for(let i=0;i<count;i++){
+  const angle=i*Math.PI*2/count+progress*.3
+  const px=x+Math.cos(angle)*radius,py=y+Math.sin(angle)*radius*.67-progress*12
+  const d=(i%2?5:9)*(1-progress*.45)
+  g.fillStyle=i%2?'#fff8c2':'#ffcd3b'
+  g.beginPath()
+  g.moveTo(px,py-d*1.5);g.lineTo(px+d*.34,py-d*.3);g.lineTo(px+d,py)
+  g.lineTo(px+d*.34,py+d*.3);g.lineTo(px,py+d*1.5);g.lineTo(px-d*.34,py+d*.3)
+  g.lineTo(px-d,py);g.lineTo(px-d*.34,py-d*.3);g.closePath();g.fill()
+ }
+ g.restore()
+}
+function ally(s,a,promotion){
  const hero=a===s.hero,h=s.hero
  const tower=hero?s.towers.find(t=>t.col===Math.floor(h.x)&&t.row===Math.floor(h.y)):a
  const overlap=tower&&!h.respawn?Math.max(0,1-Math.hypot((h.x-tower.x)*W,(h.y-tower.y)*H)/70):0
@@ -217,10 +258,14 @@ function ally(s,a){
  const swing=Math.sin(Math.PI*a.swing/.18)*a.face*11
  const x=X(a.x)+swing*(1-overlap)+side*overlap*(hero?20:-42)
  const y=Y(a.y)-3+Math.sin(s.time*4+(a.uid||0))*1.6
- const w=hero?98-overlap*14:90-overlap*28
+ const flash=promotion?.tower===a?promotion.progress:null
+ const w=hero?98-overlap*14:90+(a.tier-1)*6-overlap*29
  oval(x,y+w*.41,w*.41,11,'#30200e51')
  if(hero)oval(x,y+w*.38,w*.49,15,a.invuln?'#ffe8949c':'#0a99ff4f',a.invuln?'#ffe071':'#e3ffff',3)
- sprite(hero?'hero':a.type,x,y,w,a.face)
+ if(a.tier===3)oval(x,y+w*.39,w*.45,12,'#ffb5234d','#ffe98d',2)
+ const bounce=flash===null?0:Math.sin(Math.min(1,flash*2)*Math.PI)
+ sprite(hero?'hero':spriteId(a.type,a.tier),x,y-bounce*6,w*(1+.09*bounce),a.face)
+ if(flash!==null)flare(x,y,flash,a.tier)
  if(hero||a.hp<a.maxHp)bar(a,x,y-w*.46-7,hero?76:60-14*overlap,hero?'#5cdaff':'#99fc6a')
  if(a.tier>1)label('★'.repeat(a.tier-1),x+w*.35*(1-overlap),y+31,17,'#ffe26a')
  if(hero)label('▼',x,y-w*.46-21,15,'#b3fcff')
@@ -262,12 +307,12 @@ function effect(f){
  }
  g.restore()
 }
-export function draw(s,l,hover,select,pin,next){
+export function draw(s,l,hover,select,pin,next,promotion){
  g.lineJoin='round';g.lineCap='round'
  const aim=ground(s,l,hover,select,pin,next)
  const list=enemyLayout(s),boss=list.find(p=>p.a.boss)
  const hovered=!select&&!pin&&pick(list,hover),focus=list.find(p=>p.a.uid===s.focus)
- for(const a of s.towers)ally(s,a)
+ for(const a of s.towers)ally(s,a,promotion)
  for(const p of list)if(!p.a.boss)enemy(p)
  if(boss)enemy(boss)
  if(!s.hero.respawn)ally(s,s.hero)

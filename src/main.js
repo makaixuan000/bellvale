@@ -1,17 +1,20 @@
 import {levels} from './levels.js'
-import {create,step,act,skills,units,enemies,perks,upgradeCost,sellValue} from './sim.js'
-import {draw,icon,paintIcons,pointer,loadArt,targetAt} from './art.js'
+import {create,step,act,skills,units,enemies,perks,upgradeCost,sellValue,multiplier} from './sim.js'
+import {draw,icon,paintIcons,pointer,loadArt,targetAt,forms} from './art.js'
 import {read,persist,fresh,restore,parseSave,rankOf,goals,achieved} from './save.js'
 
 const $=id=>document.getElementById(id)
 const chapters=['晴铃果园','暮光密林','潮汐群岛'],foes=['badger','moth','crab']
 const page=$('page'),battle=$('battle'),modal=$('modal'),field=$('field'),music=$('bgm')
 const touch=window.matchMedia?.('(pointer: coarse)').matches
+const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')
+const tierName=['','一阶','二阶','三阶']
+const formName=(id,tier)=>tier===1?units[id].name:forms[id][tier-2]
 let recovered=false
 let profile=read(()=>{recovered=true}),saveOK=!!profile
 profile??=fresh()
 let s,l,spawnList,chosen='',pin=null,hover={x:-2,y:-2},aim={x:5.5,y:2.5},keys=new Set(),v={dx:0,dy:0},speed=1,tactical=false,screen='home',acc=0
-let timer,ctx,pending=null,lastFrame=0,dirty=true
+let timer,ctx,pending=null,lastFrame=0,dirty=true,promotion=null
 const show=(id,yes)=>$(id).hidden=!yes
 const html=(el,str)=>{el.innerHTML=str;paintIcons(el)}
 const clock=n=>[Math.floor(n/60),Math.floor(n%60)].map(x=>String(x).padStart(2,'0')).join(':')
@@ -93,7 +96,7 @@ function help(){
  <div><b>01　先建立防线</b>点兵牌${touch?'':'或按 1–8'}，再点空地部署。再点同一张牌取消。开局试试左侧磨坊，中路第二列放弓手。右侧会提前 7 秒提示来敌。</div>
  <div><b>02　你也是一名战士</b>${touch?'点空地移动，点敌人让全军优先集火。':'WASD 或右键地面移动，右键敌人让全军优先集火。'}英雄进入射程自动攻击，阵亡 8 秒后归队。</div>
  <div><b>03　把技能留给危险时刻</b>${touch?'点闪击或落星，再点目标位置。霜钟会立即减速身边的敌人。':'Q 向指针冲刺，E 范围减速，R 在指针处落星。也可点击技能施放。'}避开首领的红圈。</div>
- <div><b>04　管理你的金币</b>每秒自然获得 2 金。点己方单位升级或出售。${touch?'点上方「布阵」暂停，可从容调兵。':'空格暂停布阵，Esc 打开菜单或取消选择。'}</div>
+ <div><b>04　管理你的金币</b>每秒自然获得 2 金。点守军升级或出售，最高三阶，每阶都有新外观。${touch?'点「布阵」暂停。':'空格暂停布阵，Esc 打开菜单或取消选择。'}</div>
  <div><b>05　记住路上的标记</b>金色双倍赏金，橙色加速，紫雾缩短射程，蓝潮禁止部署。每局第 3、6、8 分钟可挑选祝福。</div>
  <div><b>06　带着徽章出发</b>零漏怪三星，漏 1–3 只两星，其余胜利一星。每首次通关一关，全军永久伤害 +2%。局内等级每关重置。</div></div>
  <div class="actions">${btn('book','战斗图鉴','blue')+btn(s?'pause':'close','知道了','gold')}</div>`,s?'pause':'close',true)
@@ -101,7 +104,27 @@ function help(){
 function book(enemy=false){
  const list=enemy?enemies:units
  panel(`<h2>战斗图鉴</h2><div class="book">${Object.entries(list).map(([k,u])=>`<article>${icon(k,83)}<div><b>${u.name}</b><i>${enemy?'基础生命 '+u.hp+' · 漏扣 '+u.leak:u.cost+' 金 · '+u.cd+' 秒冷却'}</i>${u.desc}</div></article>`).join('')}${enemy?'':'<article>'+icon('hero',83)+'<div><b>铃骑士</b><i>自动攻击 · 射程 2.6 格</i>全队击杀助你升级。脱战后会自动回血。</div></article>'}</div>
- <div class="actions">${btn(enemy?'book':'enemy',enemy?'查看友军':'查看敌军','blue')+btn(s?'pause':'close','返回','gold')}</div>`,s?'pause':'close',true)
+ <div class="actions">${btn(enemy?'book':'enemy',enemy?'查看友军':'查看敌军','blue')+btn('forms:ranger','升阶图鉴','gold')+btn(s?'pause':'close','返回')}</div>`,s?'pause':'close',true)
+}
+function formBook(id){
+ const u=units[id]
+ const tabs=Object.keys(forms).map(k=>`<button class="typeTab" data-code="forms:${k}" aria-pressed="${k===id}">${units[k].name}</button>`).join('')
+ const cards=[1,2,3].map(tier=>{
+  const price=tier===1?u.cost:upgradeCost({type:id,tier:tier-1})
+  const stat=id==='mill'?'产金':u.heal?'治疗':'攻击'
+  const value=Math.round((u.damage??u.heal??8)*multiplier[tier])
+  return `<article class="formCard">
+   <div class="formStage"><span>${tierName[tier]}</span>${icon(id,205,tier)}</div>
+   <h3>${formName(id,tier)}</h3>
+   <div class="formStats"><span>生命 <b>${Math.round(u.hp*multiplier[tier])}</b></span><span>${stat} <b>${value}</b></span></div>
+   <div class="price">${icon('gold',25)}${tier===1?'部署':'升阶'} ${price} 金</div>
+  </article>`
+ }).join('')
+ panel(`<h2>升阶图鉴</h2>
+  <div class="typeTabs" role="group" aria-label="守军种类">${tabs}</div>
+  <div class="formCards">${cards}</div>
+  <div class="formNote">${id==='mill'?'磨坊每 10 秒产金一次。':''}图中为基础数值，未计入徽章和祝福。</div>
+  <div class="actions">${btn('book','返回图鉴','blue')+btn(s?'pause':'close',s?'返回菜单':'完成','gold')}</div>`,'book',true)
 }
 function archive(){
  pending=null
@@ -117,7 +140,7 @@ function start(i,resume=false){
  const r=profile.run
  if(!r)return
  const result=restore(profile);s=result.s;v=result.v;l=levels[r.i];spawnList=l.waves.flatMap(w=>w.spawns)
- screen='battle';speed=1;tactical=false;clearPick();close();show('notice',false);save();page.hidden=true;battle.hidden=false
+ screen='battle';speed=1;tactical=false;promotion=null;clearPick();close();show('notice',false);save();page.hidden=true;battle.hidden=false
  hover={x:-2,y:-2};aim={x:5.5,y:2.5}
  html($('hud'),`<h3>${l.id}　${l.name}</h3><div class="meter">${icon("gold",36)}<span id="coins"></span></div>
  <div class="meter">${icon("heart",36)}<span id="hp"></span></div><div class="wave"><div id="wave"></div><div class="track"><i id="progress"></i></div></div>
@@ -162,6 +185,7 @@ function log(c){profile.run.log.push([profile.run.tick,c])}
 function send(c){
  const error=act(s,c)
  if(error){toast(error);sound(126,.16);return}
+ if(c.type==='upgrade'&&!reduced?.matches)promotion={tower:pin,progress:0}
  log(c);sound(c.type==='skill'?920:340,.18,.07,'triangle',c.type==='skill'?.15:1.9)
  clearPick()
  if(s.status==='win'||s.status==='lose')end()
@@ -220,15 +244,20 @@ function refresh(){
  if(pin)set('unitHp',Math.ceil(pin.hp)+' / '+pin.maxHp)
  const next=[]
  for(let j=s.cursor;j<spawnList.length&&spawnList[j].t<=s.time+7;j++)next.push(spawnList[j])
- draw(s,l,hover,chosen,pin,next)
+ draw(s,l,hover,chosen,pin,next,promotion)
 }
 function inspect(t){
  clearPick();pin=t
  const pop=$('pop'),cost=upgradeCost(t)
- pop.style.left=(178+151*(t.col+.5)-165)+'px';pop.style.top=(138+108*t.row+(t.row<3?107:-126))+'px'
- html(pop,'<b>'+units[t.type].name+'　'+t.tier+' 阶</b>　<span id="unitHp">'+Math.ceil(t.hp)+' / '+t.maxHp+'</span><div class="actions">'+(cost?btn('upgrade','升阶 '+cost+' 金','gold small'):'已满阶')+btn('sell','出售 '+sellValue(t)+' 金','brick small')+'</div>');pop.hidden=false
+ pop.style.left=(178+151*(t.col+.5)-180)+'px';pop.style.top=(138+108*t.row+(t.row<3?108:-142))+'px'
+ const next=cost?`<span class="nextForm" title="${formName(t.type,t.tier+1)}">› ${icon(t.type,56,t.tier+1)}</span>`:''
+ const upgrade=cost?btn('upgrade','升至'+tierName[t.tier+1]+' '+cost+' 金','gold small'):'<b>已满阶</b>'
+ html(pop,`<div class="formStrip">${icon(t.type,56,t.tier)}
+  <div><b>${tierName[t.tier]} · ${formName(t.type,t.tier)}</b><span id="unitHp">${Math.ceil(t.hp)} / ${t.maxHp}</span></div>${next}
+ </div><div class="actions">${upgrade+btn('sell','出售 '+sellValue(t)+' 金','brick small')}</div>`)
+ pop.hidden=false
 }
-const battleArt=i=>['foes','allies','items','field'+levels[i].chapter]
+const battleArt=i=>['foes','allies','items','field'+levels[i].chapter,'forms']
 function preload(i){
  // A failed background request can be retried when the player enters the stage.
  loadArt(battleArt(i))?.catch(()=>{})
@@ -254,7 +283,7 @@ function waitForArt(files,code){
 function action(code){
  const [op,id]=code.split(':'),i=Number(id)
  const files=op==='start'?battleArt(i):op==='resume'?battleArt(profile.run.i):
-  op==='book'?['allies']:['map','quick','brief','enemy'].includes(op)?['foes']:null
+  op==='forms'?['allies','items','forms']:op==='book'?['allies']:['map','quick','brief','enemy'].includes(op)?['foes']:null
  if(files&&waitForArt(files,code))return
  if(op==='brief')preload(i)
  if(op==='quick'&&rank()<6)preload(rank())
@@ -269,6 +298,7 @@ function action(code){
  case 'restart':return panel('<h2>重新开始本关？</h2><p>本局的部署和祝福将重置，过关记录保留。</p><div class="actions">'+btn('pause','取消')+btn('start:'+levels.indexOf(l),'确认重开','brick')+'</div>','pause')
  case 'close':return close()
  case 'book':return book()
+ case 'forms':return formBook(id)
  case 'enemy':return book(true)
  case 'help':return help()
  case 'archive':return archive()
@@ -383,6 +413,12 @@ function frame(now){
    acc+=delta*speed
    while(acc>=1/30&&s.status==='play'){acc-=1/30;tick();dirty=true}
   }
+  // Visual time keeps the upgrade flash short even during a tactical pause.
+  if(promotion){
+   promotion.progress+=delta/.65
+   if(promotion.progress>=1)promotion=null
+   dirty=true
+  }
   if(dirty){refresh();dirty=false}
  }
  requestAnimationFrame(frame)
@@ -390,5 +426,13 @@ function frame(now){
 home();show('loading',false)
 if(recovered)toast('战局记录损坏，已保留星级和挑战印记。',5200)
 else if(!saveOK)toast('无法读取本地存档，请检查浏览器权限或导入备份。',5200)
+function openGalleryLink(){
+ if(window.location?.hash!=='#forms'||screen!=='home')return
+ // Treat the link as a shortcut. Refreshing during a later battle should show Resume.
+ if(location.protocol!=='file:')history.replaceState(null,'',location.pathname+location.search)
+ action('forms:ranger')
+}
+window.addEventListener('hashchange',openGalleryLink)
+openGalleryLink()
 preload(profile.run?.i??rank()%levels.length)
 requestAnimationFrame(frame)

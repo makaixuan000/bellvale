@@ -15,7 +15,7 @@ export async function smoke(markup,checkpoint){
  let render,now=0
  const context={document:doc,window:{addEventListener:(n,f)=>on[n]=f},innerWidth:1440,innerHeight:900,requestAnimationFrame:f=>render=f,
  localStorage:{getItem:k=>db.get(k),setItem:(k,v)=>db.set(k,v)},setTimeout:noop,clearTimeout:noop,
- Image:class {set src(x){this.naturalWidth=1254;this.onload()}},console}
+ Image:class {set src(x){this.naturalWidth=1254;this.naturalHeight=420;this.onload()}},console}
  db.set('bellvale.v1',checkpoint)
  vm.runInNewContext(src,context)
  await new Promise(resolve=>setImmediate(resolve))
@@ -36,9 +36,19 @@ export async function smoke(markup,checkpoint){
  click('card:mill');pointer(250,409)
  key('2');pointer(400,409);run(1)
  assert.equal(+nodes.coins.textContent,125)
- pointer(400,409);click('upgrade');run(1);assert.equal(+nodes.coins.textContent,40)
+ pointer(400,409)
+ assert(nodes.pop.innerHTML.includes('data-icon="ranger2"'))
+ click('upgrade');run(1);assert.equal(+nodes.coins.textContent,40)
+ pointer(400,409)
+ assert(nodes.pop.innerHTML.includes('data-icon="ranger3"'))
+ pointer(400,409)
  key(' ');key('d');run(7);on.keyup({key:'d'});pointer(820,213,2);run(12);key('q');run(70)
- click('pause');click('book');click('enemy');click('pause')
+ click('pause');click('book');click('forms:ranger')
+ for(const id of ['mill','ranger','guard','ember','frost','priest','coil']){
+  click('forms:'+id)
+  for(const suffix of ['','2','3'])assert(nodes.modal.innerHTML.includes('data-icon="'+id+suffix+'"'))
+ }
+ click('book');click('enemy');click('pause')
  const prev=nodes.clock.textContent
  click('home');click('resume');run(4)
  assert.equal(nodes.clock.textContent,prev)

@@ -11,9 +11,14 @@ import './save-test.mjs'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const markup=bundle()
 assert(!markup.includes('type="module"')&&markup.includes('const __main='))
-for(const file of ['cover','field1','field2','field3','allies','foes','items']){
+for(const file of ['cover','field1','field2','field3','allies','forms','foes','items']){
  const img=readFileSync('assets/'+file+'.webp')
  assert(img.toString('ascii',8,12)==='WEBP'&&img.readUInt32LE(4)===img.length-8)
+ if(file==='forms'){
+  assert.equal(img.toString('ascii',12,16),'VP8X')
+  assert(img[20]&16,'Tier sprites need an alpha layer')
+  assert.equal((img.readUIntLE(24,3)+1)*2,(img.readUIntLE(27,3)+1)*7)
+ }
 }
 assert(statSync('assets/valley.mp3').size>800000)
 assert.deepEqual(levels.map(l=>l.id),['1-1','1-2','2-1','2-2','3-1','3-2'])
