@@ -1,4 +1,4 @@
-import {attackRange,units,enemies,heroes,skillTarget} from './sim.js'
+import {attackRange,units,enemies,heroes,skillTarget,isBlocked,isFlying} from './sim.js'
 const sprites={}, fields=[]
 // Column order in forms.webp. Top row is tier two, bottom row is tier three.
 export const forms={
@@ -13,7 +13,9 @@ export const forms={
 const spriteId=(id,tier)=>tier>1?id+tier:id
 const grids={
  forms:[2,3].map(tier=>Object.keys(forms).map(id=>spriteId(id,tier))),
- heroes:[['flame','flameq','flamee','flamer'],['luna','lunaq','lunae','lunar']]
+ heroes:[['flame','flameq','flamee','flamer'],['luna','lunaq','lunae','lunar']],
+ frontier:[['bear','bearq','beare','bearr'],['blade','bladeq','bladee','blader'],
+           ['wasp','hare','owl','sprout'],['gull','turtle','rock','pennant']]
 }
 function sliceGrid(im,rows){
  const side=im.naturalHeight/rows.length
@@ -124,10 +126,12 @@ const fire=['#c02b19','#ff7117','#fff080'],ice=['#2065cd','#38cef9','#dcffff']
 const ink={
  q:['#006986','#0ddfc2','#ffffda'],e:ice,r:['#d8490f','#ffb517','#fff7af'],
  flameq:fire,flamee:fire,flamer:fire,lunaq:ice,
- lunae:['#08786c','#20eba6','#eeffd0'],lunar:['#442798','#a16aff','#ffe2ff']
+ lunae:['#08786c','#20eba6','#eeffd0'],lunar:['#442798','#a16aff','#ffe2ff'],
+ bearq:['#922f0c','#ff8d18','#fff8a5'],beare:['#94470c','#ffc332','#ffffcf'],bearr:['#77251a','#ff6910','#ffe976'],
+ bladeq:['#005c60','#24f4bb','#faffce'],bladee:['#145d39','#85ec41','#ffffd4'],blader:['#044572','#06e6dc','#f0ffff']
 }
-function preview(h,id,hover){
- const skill=heroes[h.id].skills[id],p=skillTarget(h,id,hover.x,hover.y)
+function preview(s,id,hover){
+ const h=s.hero,skill=heroes[h.id].skills[id],p=skillTarget(h,id,hover.x,hover.y,s)
  const [edge,base,light]=ink[skill.icon],r=skill.radius
  const x=X(p.x),y=Y(p.y)
  // Trace the hit capsule in tile coordinates, including the rounded ends.
@@ -140,27 +144,80 @@ function preview(h,id,hover){
  g.lineWidth=.05;g.strokeStyle=edge+'c0';g.stroke()
  g.lineWidth=.025;g.strokeStyle=light;g.setLineDash([.12,.065]);g.stroke()
  g.restore()
- if(skill.length)segment(X(h.x),Y(h.y),x,y,light,4)
- return {x,y}
+ if(skill.length||skill.reach){
+  const dx=x-X(h.x),dy=y-Y(h.y)
+  g.save();g.translate(x,y);g.rotate(Math.atan2(dy,dx))
+  for(const w of [7,3]){
+   const c=w===7?edge:light,d=Math.hypot(dx,dy)
+   segment(-d,0,0,0,c,w)
+   for(let u=36;u<d-42;u+=65)for(const sign of [-1,1])segment(-u-11,sign*10,-u,0,c,w)
+  }
+  g.restore()
+ }
+ return {x,y,edge,light}
 }
 const eventColors={haste:'#ec6527',fog:'#efe8ff',flood:'#17bdff',bounty:'#ffcb32'}
 const eventSymbols={haste:'»',fog:'雾',flood:'潮',bounty:'金'}
+// Each chapter keeps its illustrated field. Lighting varies by stop on the route.
+const scenery=[
+ {tile:'#37420c24',rim:'#fffdc485',obstacle:'stump',tints:['#ffdb46','#ff82a8','#ef760a']},
+ {tile:'#15326a37',rim:'#baffed7d',obstacle:'mushroom',tints:['#6562d7','#00a669','#af44ec']},
+ {tile:'#005f872c',rim:'#e4ffff87',obstacle:'beach',tints:['#39c8f4','#0082ce','#ed6a3b']}
+]
+const rocky=(l,c,r)=>l.rocks?.some(([x,y])=>c===x&&r===y)
 function paintTerrain(l){
  if(paintedLevel===l){g.drawImage(terrain,0,0);return}
  g.drawImage(fields[l.chapter-1],0,0,1440,664)
+ const theme=scenery[l.chapter-1],stop=((l.difficulty||1)-1)%3,tint=theme.tints[stop]
+ const light=g.createLinearGradient(450,0,850,664)
+ light.addColorStop(0,tint+'4d');light.addColorStop(.52,tint+'09');light.addColorStop(1,theme.tile)
+ g.fillStyle=light;g.fillRect(0,0,1440,664)
  for(let r=0;r<5;r++)for(let c=0;c<7;c++){
-  rect(X(c)+2,Y(r)+2,W-4,H-4,14,(c+r)%2?'#233b301c':'#faffbb18','#fcffd369',1.6)
+  rect(X(c)+2,Y(r)+2,W-4,H-4,14,(c+r)%2?theme.tile:'#faffbb18',theme.rim,1.6)
  }
  for(const [col,row] of l.blocked){
-  const x=X(col+.5),y=Y(row+.5)
-  oval(x,y+20,49,14,'#19192845')
-  sprite(['stump','mushroom','beach'][l.chapter-1],x,y,91)
+  const x=X(col+.5),y=Y(row+.5),rock=rocky(l,col,row)
+  rect(X(col)+3,Y(row)+3,W-6,H-6,13,'#3b230e36','#5026264d')
+  oval(x,y+28,49,14,'#19192852')
+  sprite(rock?'rock':theme.obstacle,x,y,rock?105:91)
+  // The crossed disk marks every no-build tile, even in grayscale.
+  const px=x-55,py=y-34
+  oval(px,py,12,12,'#7b3526','#ffe2ad',2)
+  for(const side of [-1,1])segment(px-4,py-side*4,px+4,py+side*4,'#ffe4bd',3)
  }
  terrain.getContext('2d').drawImage(g.canvas,0,0)
  paintedLevel=l
 }
-function ground(s,l,hover,select,pin,next){
+// Keep the ambient motion at the margins, away from targets and lane warnings.
+function margins(l,time){
+ const t=reduced?.matches?0:time
+ for(let i=0;i<14;i++){
+  const u=i*.618+t*.051,x=L+((i*383+(l.difficulty||0)*137)%1036)
+  const y=(i%2?Y(5)+26:T-32)+Math.sin(u*tau)*13
+  if(l.chapter===1){
+   g.save();g.translate(x+Math.cos(u*tau)*48,y);g.rotate(u*tau+i)
+   oval(0,0,4,8,i%3?'#ffe6dac9':'#fff8bdc9','#d48d526b',1)
+   g.restore()
+  }else if(l.chapter===2){
+   glow(x+Math.cos(u*tau)*34,y,12+6*Math.sin(t*2+i),'#d0ff5b')
+  }else{
+   star(x-Math.cos(u*tau)*32,y,6+5*Math.sin(t*2+i),4,'#f0ffffda','#35cdeb89')
+  }
+ }
+}
+function route(h){
+ const x=X(h.goal.x),y=Y(h.goal.y)
+ if(h.path?.length){
+  g.save();g.setLineDash([7,8])
+  g.beginPath();g.moveTo(X(h.x),Y(h.y))
+  for(const p of h.path)g.lineTo(X(p.x),Y(p.y))
+  g.lineTo(x,y);g.strokeStyle='#fff8af';g.lineWidth=3;g.stroke();g.restore()
+ }
+ oval(x,y,21,12,null,'#fff29f')
+}
+function ground(s,l,hover,select,pin,next,hovered){
  paintTerrain(l)
+ margins(l,s.time)
  const event=l.events.filter(e=>e.at<=s.time&&s.time<e.end)
  for(let r=0;r<5;r++){
   const y=Y(r+.5)
@@ -175,21 +232,29 @@ function ground(s,l,hover,select,pin,next){
    const x=X(7.96)
    oval(x,y,28,28,'#422019c9','#ffdaa1',2)
    sprite(spawn.type,x,y,43)
+   if(isFlying(spawn.type))wings(x,y-27,0)
    label(Math.ceil(spawn.t-s.time)+'s',x,y+33,16)
   }
  }
  const col=Math.floor(hover.x), row=Math.floor(hover.y)
  const under=s.towers.find(t=>t.row===row&&t.col===col)
  if(pin)rect(X(pin.col),Y(pin.row),W,H,14,'#ffe47745','#ffda5c',4)
- if(s.hero.goal)oval(X(s.hero.goal.x),Y(s.hero.goal.y),21,12,null,'#fff29f')
+ if(s.hero.goal)route(s.hero)
  if(select==='r'||select==='q'){
   if(hover.x===-2)return
-  return preview(s.hero,select,hover)
+  return preview(s,select,hover)
  }
  if(col>=0&&col<7&&row>=0&&row<5){
+  if((units[select]&&l.blocked.some(([a,b])=>a===col&&b===row))||(!select&&!pin&&!hovered&&isBlocked(s,col,row))){
+   rect(X(col)+2,Y(row)+2,W-4,H-4,14,'#b9241433','#ff785c',4)
+   const x=X(col+.5),y=Y(row+.5)+31
+   rect(x-66,y-15,132,30,13,'#662113e8','#ffbc83',2)
+   label((rocky(l,col,row)?'岩石':'障碍')+(select?' · 禁放':' · 禁行'),x,y,19,'#ffebbc')
+   return
+  }
   if(units[select]){
    const bad=under||(select==='mill' && s.towers.filter(a=>a.type==='mill').length>=3) ||
-    (select!=='bomb' && s.mobs.some(m=>m.type!=='bat' && m.row===row && Math.abs(m.x-col-.5)<.38))||l.blocked.some(([a,b])=>col===a&&row===b)||event.some(v=>v.kind==='flood'&&v.rows.includes(row))||s.coins<units[select].cost||s.cd[select]>0
+    (select!=='bomb' && s.mobs.some(m=>!isFlying(m.type) && m.row===row && Math.abs(m.x-col-.5)<.38))||event.some(v=>v.kind==='flood'&&v.rows.includes(row))||s.coins<units[select].cost||s.cd[select]>0
    rect(X(col),Y(row),W,H,14,bad?'#b9332288':'#fffe9080',bad?'#ff786a':'#fffcbe',4)
    if(!under){g.globalAlpha=.65;sprite(select,X(col+.5),Y(row+.5),87);g.globalAlpha=1}
   }else rect(X(col)+2,Y(row)+2,W-4,H-4,14,'#ffffd61e','#fff9cf92')
@@ -205,8 +270,11 @@ function ground(s,l,hover,select,pin,next){
 function enemyLayout(s){
  const list=s.mobs.map(a=>{
   const x=X(a.x)-Math.sin(Math.PI*a.swing/.18)*11
-  const y=Y(a.y)-3-(a.boss?18:a.type==='bat'?13:0)+(a.stun?0:Math.sin(s.time*10+a.uid)*3)
-  return {a,x,y,origin:x,w:a.boss?138:a.type==='rat'?73:89}
+  const air=isFlying(a.type),still=a.stun||reduced?.matches
+  const rate=a.type==='wasp'?24:a.type==='gull'?8:a.type==='owl'?7:12
+  const beat=still?0:Math.sin(s.time*rate+a.uid)
+  const lift=air?19+beat*5:a.boss?18:a.type==='hare'?Math.max(0,beat)*10:beat*3
+  return {a,x,y:Y(a.y)-3-lift,air,beat,origin:x,w:a.boss?138:a.type==='rat'?73:89}
  }).sort((p,q)=>p.a.row-q.a.row||p.a.x-q.a.x)
  // Keep the boss anchored and limit how far a crowd can spread from its actual tile.
  for(let pass=0;pass<3;pass++)for(let i=1;i<list.length;i++){
@@ -287,15 +355,35 @@ function ally(s,a,promotion){
  const bounce=flash===null?0:Math.sin(Math.min(1,flash*2)*Math.PI)
  sprite(hero?h.id:spriteId(a.type,a.tier),x,y-bounce*6,w*(1+.09*bounce),a.face)
  if(flash!==null)flare(x,y,flash,a.tier)
+ return {a,x,y,w,hero,overlap}
+}
+function allyStatus({a,x,y,w,hero,overlap}){
  if(hero||a.hp<a.maxHp)bar(a,x,y-w*.46-7,hero?76:60-14*overlap,hero?'#5cdaff':'#99fc6a')
  if(a.tier>1)label('★'.repeat(a.tier-1),x+w*.35*(1-overlap),y+31,17,'#ffe26a')
  if(hero)label('▼',x,y-w*.46-21,15,'#b3fcff')
 }
-function enemy({a,x,y,w}){
+function wings(x,y,beat){
+ g.save();g.translate(x,y)
+ for(const side of [-1,1]){
+  g.save();g.scale(side,1);g.rotate(-beat*.35)
+  g.beginPath();g.moveTo(1,4)
+  g.quadraticCurveTo(3,-5,18,-8);g.quadraticCurveTo(18,-3,12,-2)
+  g.lineTo(16,-2);g.quadraticCurveTo(12,6,1,4)
+  g.fillStyle='#eaffff';g.fill();g.strokeStyle='#085582';g.lineWidth=2.5;g.stroke()
+  g.restore()
+ }
+ g.restore()
+}
+function enemy({a,x,y,w,air,beat}){
  const foot=Y(a.y)+34
- oval(x,foot,w*.41,11,'#30200e51')
+ oval(x,foot,w*(air ? .34-beat*.04 : .41),air?8:11,air?'#15273f63':'#30200e51')
  if(a.slow)oval(x,foot,w*.44,12,'#a6edff91','#9cefff')
- sprite(a.type,x,y,w)
+ if(air){
+  wings(x,foot,beat)
+  g.save();g.translate(x,y);g.rotate(beat*.07)
+  sprite(a.type,0,0,w)
+  g.restore()
+ }else sprite(a.type,x,y,w)
 }
 function star(x,y,r,points,fill,line){
  g.beginPath()
@@ -427,6 +515,166 @@ function crystal(x,y,a,t){
  g.beginPath();g.moveTo(1,15);g.lineTo(2,5);g.lineTo(10,2)
  g.fillStyle=ice[0];g.fill();g.restore()
 }
+// A blade with tapered tips. The bright edge follows the outside of the swing.
+function crescent(angle,r,w,[edge,base,light]){
+ g.save();g.rotate(angle)
+ const c=Math.cos(1.2)*r,s=Math.sin(1.2)*r,b=1.21*r-w*1.33
+ const grad=g.createRadialGradient(0,0,Math.max(0,r-w),0,0,r)
+ grad.addColorStop(0,edge+'73');grad.addColorStop(.56,base);grad.addColorStop(1,light)
+ g.beginPath();g.arc(0,0,r,-1.2,1.2);g.bezierCurveTo(b,r*.6,b,-r*.6,c,-s)
+ g.fillStyle=grad;g.fill();g.strokeStyle=edge;g.lineWidth=2;g.stroke()
+ g.beginPath();g.arc(0,0,r-2,-1,1.06);g.strokeStyle=light;g.lineWidth=Math.min(5,w*.3);g.stroke()
+ g.restore()
+}
+function slash(f,t){
+ const heavy=f.hero==='bear',palette=heavy?ink.bearq:ink.bladeq
+ const dx=(f.x2-f.x)*W,dy=(f.y2-f.y)*H
+ const p=reduced?.matches ? .52 : t
+ g.translate(X(f.x2),Y(f.y2)-6);g.rotate(Math.atan2(dy,dx))
+ const r=heavy?62:47,d=Math.hypot(dx,dy)
+ if(d>100)ribbon(-16,0,0,d-54,heavy?10:6,palette)
+ g.translate(-r*.72,0)
+ crescent(1.8*p-.96,r,heavy?21:10,palette)
+ if(!heavy)crescent(1.15-1.9*p,r+13,8,palette)
+ star(r*.82,0,(heavy?21:15)*Math.sin(Math.PI*p),5,palette[2],palette[0])
+}
+function leaf(x,y,a,size,[edge,base,light]){
+ g.save();g.translate(x,y);g.rotate(a)
+ g.beginPath();g.moveTo(-size,0);g.quadraticCurveTo(size*.3,-size*.87,size,0)
+ g.quadraticCurveTo(0,size*.52,-size,0);g.fillStyle=base;g.fill()
+ g.lineWidth=1.5;g.strokeStyle=edge;g.stroke();segment(-size*.7,0,size*.4,-size*.1,light,1.8)
+ g.restore()
+}
+function bamboo(f,t,palette,ground){
+ const dx=(f.x-f.x2)*W,dy=(f.y-f.y2)*H,d=Math.hypot(dx,dy)
+ const progress=Math.min(1,t*2.9),span=d*progress
+ g.rotate(Math.atan2(dy,dx));g.translate(span-d,0)
+ if(ground){
+  ribbon(0,0,0,span,29,palette)
+  for(const side of [-1,1])ribbon(-span*.1,side*23,-side*.055,span*.88,6,palette)
+  return
+ }
+ g.translate(-22,0)
+ for(const side of [-1,1])crescent(side*(.01+t*.6),side<0?64:49,13,palette)
+ for(let i=1;i<=9;i++){
+  const x=-span*i/10,y=(i%2?1:-1)*(6+56*t)*(1+.2*Math.cos(i))
+  leaf(x,y,i*2+t*3,i%3?12:17,palette)
+ }
+}
+function fissure(d,bend,[edge,base,light]){
+ g.save();g.scale(d,d*bend)
+ g.beginPath();g.moveTo(0,-.065);g.lineTo(.29,-.12);g.lineTo(.26,-.055)
+ g.lineTo(.57,.03);g.lineTo(.71,-.08);g.lineTo(.68,-.04)
+ g.lineTo(1,0);g.lineTo(.62,-.014);g.lineTo(.59,.027)
+ g.lineTo(.73,.18);g.lineTo(.55,.07);g.lineTo(.18,-.01);g.lineTo(.2,-.06)
+ g.lineTo(0,.05);g.closePath()
+ g.fillStyle=base;g.fill();g.strokeStyle=edge;g.lineWidth=.013;g.stroke()
+ g.beginPath();g.moveTo(0,0);g.lineTo(.235,-.085);g.lineTo(.21,-.034)
+ g.lineTo(.57,.05);g.lineTo(.24,-.058);g.lineTo(.26,-.103);g.lineTo(0,-.05)
+ g.fillStyle=light;g.fill();g.restore()
+}
+// Draw the actual footprint below the units. Cracks stay on the ground even as
+// the separate rock fragments rise above it. All radii here are tile-scaled.
+function footprint(f,t,r,[edge,base,light]){
+ const k=1-(1-t)**5
+ g.scale(1,H/W)
+ oval(0,0,r,r,base+'2d',edge+'b8',6)
+ oval(0,0,r,r,null,light,2)
+ oval(0,0,r*k,r*k,null,base,7)
+ if(f.icon==='bearr'&&k>0){
+  for(let i=0;i<9;i++){
+   const d=r*k*(.84+Math.cos(i*5)*.14)
+   g.rotate(tau/9+.12*Math.cos(i*3));fissure(d,i%2?1:-1,ink.bearr)
+  }
+  glow(0,0,72,base)
+ }else if(f.icon==='beare'){
+  const pulse=r*(t%.5)*2
+  oval(0,0,pulse,pulse,null,light,4)
+ }else if(f.icon==='blader'){
+  g.rotate(.7*t)
+  for(let i=0;i<8;i++){
+   g.rotate(tau/8)
+   segment(r*.77,0,r*.98,0,edge,9);segment(r*.79,0,r*.97,0,light,4)
+   star(r*.76,0,10,4,light,edge)
+  }
+ }
+}
+function shield(x,y,d,[edge,base,light]){
+ g.save();g.translate(x,y)
+ g.beginPath();g.moveTo(-d,-d*.75);g.lineTo(0,-d*1.1);g.lineTo(d,-d*.75)
+ g.quadraticCurveTo(d,d*.65,0,d*1.25);g.quadraticCurveTo(-d,d*.65,-d,-d*.75)
+ g.fillStyle=base;g.fill();g.strokeStyle=edge;g.lineWidth=4;g.stroke()
+ g.strokeStyle=light;g.lineWidth=2;g.stroke()
+ star(0,-2,d*.7,4,light,edge);g.restore()
+}
+function axe(f,t,r,palette){
+ const [edge,base,light]=palette
+ const p=1-(1-t)**4
+ if(f.icon==='bearq'){
+  const aim=Math.atan2(f.y-f.y2,f.x-f.x2)
+  g.save();g.scale(1,H/W)
+  crescent(aim+3.8*t-1.8,r*(.58+.4*p),42,palette)
+  crescent(aim+3.8*t-2.25,r*(.42+.38*p),13,palette)
+  g.restore()
+  for(let i=0;i<10;i++){
+   const a=aim+(i-5)*.4,d=r*(.42+.55*p)*(i%2?1:.82)
+   star(Math.cos(a)*d,Math.sin(a)*d*H/W,i%2?10:7,4,light,edge)
+  }
+  return
+ }
+ // Split boulders arc up from the fissures and fall back into the ring.
+ for(let i=0;i<12;i++){
+  const a=i*tau/12,d=r*(.24+.72*p)*(i%2?1:.68),size=(i%2?19:12)*(1-.5*t)
+  const y=Math.sin(a)*d*H/W-(i%2?64:104)*4*t*(1-t)
+  g.save();g.translate(Math.cos(a)*d,y);g.rotate(a+t*4);g.scale(size,size)
+  g.beginPath();g.moveTo(-1,-.26);g.lineTo(.16,-1);g.lineTo(.84,-.43)
+  g.lineTo(.63,.72);g.lineTo(-.48,1);g.closePath()
+  g.fillStyle='#90452c';g.fill();g.strokeStyle=edge;g.lineWidth=.17;g.stroke()
+  g.beginPath();g.moveTo(-1,-.26);g.lineTo(.16,-1);g.lineTo(.84,-.43);g.lineTo(.1,.12)
+  g.fillStyle=base;g.fill();g.restore()
+  star(Math.cos(a)*d+13,y-21,8,4,light,edge)
+ }
+ if(t<.4){
+  const y=-170*Math.max(0,1-t*5)
+  glow(0,y,74,base);sprite('bearr',0,y,98)
+ }
+}
+function sword(x,y,a,t,palette){
+ const [edge,base,light]=palette
+ g.save();g.translate(x,y);g.rotate(a)
+ if(t<1){
+  g.translate(0,-(1-t)*205)
+  ribbon(0,0,Math.PI/2,135,11,palette)
+  segment(0,-75,0,-51,edge,8);segment(0,-75,0,-51,base,3)
+  g.beginPath();g.moveTo(0,0);g.lineTo(-7,-19);g.lineTo(-6,-55);g.lineTo(6,-55);g.lineTo(7,-19);g.closePath()
+  g.fillStyle=light;g.fill();g.strokeStyle=edge;g.lineWidth=2;g.stroke()
+  segment(0,-17,0,-54,base,3)
+  segment(-14,-56,14,-56,edge,8);segment(-13,-56,13,-56,'#ffed82',4)
+ }else star(0,0,27*(1.4-t)/.4,5,light,edge)
+ g.restore()
+}
+function swordStorm(f,t,r,palette){
+ if(f.icon==='bladee'){
+  const angle=t*8.8,d=r*(1-.62*(1-t)**5)
+  g.save();g.scale(1,H/W)
+  for(const offset of [0,Math.PI]){
+   crescent(angle+offset,d,22,palette)
+   crescent(angle+offset-.52,d*.75,9,palette)
+  }
+  g.restore()
+  for(let i=0;i<13;i++){
+   const a=i*tau/13+angle*.57,p=d*(i%3?1:.55)
+   leaf(Math.cos(a)*p,Math.sin(a)*p*H/W-18*t,a+1.6,i%2?11:15,palette)
+  }
+ }else{
+  for(let i=0;i<17;i++){
+   const p=(t-i*.038)*3.5
+   if(p<=0||p>=1.4)continue
+   const a=i*2.4,d=Math.sqrt((i*7%17)/17)*r*.94
+   sword(Math.cos(a)*d,Math.sin(a)*d*H/W,.29+Math.sin(i)*.13,p,palette)
+  }
+ }
+}
 function spell(f,ground){
  const palette=ink[f.icon],[edge,base,light]=palette
  const k=f.life/f.total,t=reduced?.matches ? .44 : 1-k
@@ -434,7 +682,24 @@ function spell(f,ground){
  if(ground&&linear)return
  g.save();g.translate(X(f.x),Y(f.y));g.globalAlpha=Math.min(1,k*3)
  const r=f.radius*W
- if(ground)seal(f,t,palette)
+ if(f.icon==='bladeq')bamboo(f,t,palette,ground)
+ else if(f.icon.startsWith('bear')||f.icon.startsWith('blade')){
+  if(ground){
+   g.save();footprint(f,t,r,palette);g.restore()
+   // The ward surrounds the hero without hiding enemies standing on its rim.
+   if(f.icon==='beare'){
+    const p=1-(1-t)**4,d=r*(.56+.37*p)
+    for(let i=0;i<6;i++){
+     const a=i*tau/6+.4*t
+     shield(Math.cos(a)*d,Math.sin(a)*d*H/W-26*t,15+6*p,palette)
+    }
+   }
+  }
+  else if(f.icon==='beare')glow(0,38,25,base)
+  else if(f.icon.startsWith('bear'))axe(f,t,r,palette)
+  else swordStorm(f,t,r,palette)
+ }
+ else if(ground)seal(f,t,palette)
  else if(linear)strike(f,t,palette)
  else if(f.icon==='r')meteor(t,palette)
  else if(f.icon==='lunar')eclipse(t,r,Y(f.y),palette)
@@ -472,12 +737,12 @@ function spell(f,ground){
 }
 function effect(f){
  const x=X(f.x),y=Y(f.y),k=f.life/f.total,t=1-k,c=f.color
- g.save();g.globalAlpha=f.kind==='warn'?1:Math.min(1,k*2)
+ g.save();g.globalAlpha=Math.min(1,k*2)
+ if(f.kind==='slash')slash(f,t)
  if(f.kind==='text')label(f.text,x,y-32-48*t,22,c)
- if(f.kind==='warn'||f.kind==='ring'){
-  const warn=f.kind==='warn',d=f.radius*(warn?1:Math.sqrt(t))
+ if(f.kind==='ring'){
+  const d=f.radius*Math.sqrt(t)
   oval(x,y,W*d,H*d,c+'47',c,5)
-  if(warn){oval(x,y,W*d*t,H*d*t,'#fa240955','#fff1ba');label('!',x,y,41,'#fff4bf')}
  }
  if(f.kind==='hit'){
   for(let i=0;i<7;i++){
@@ -501,36 +766,56 @@ function effect(f){
  }
  g.restore()
 }
+// The warning wash belongs to the floor. Its timer and boundary have priority
+// above all attacks, including simultaneous ultimates.
+function danger(f,ground){
+ const x=X(f.x),y=Y(f.y),t=1-f.life/f.total,w=W*f.radius,h=H*f.radius
+ if(ground){
+  oval(x,y,w,h,f.color+'63')
+  oval(x,y,w*t,h*t,'#fa240955')
+ }else{
+  oval(x,y,w,h,null,'#791713',9)
+  oval(x,y,w,h,null,f.color,5)
+  oval(x,y,w*t,h*t,null,'#fff1ba',3)
+  label('!',x,y,41,'#fff4bf')
+ }
+}
 export function draw(s,l,hover,select,pin,next,promotion,output=field){
  g=output.getContext('2d')
  g.lineJoin='round';g.lineCap='round'
- const aim=ground(s,l,hover,select,pin,next)
  const list=enemyLayout(s),boss=list.find(p=>p.a.boss)
  const hovered=!select&&!pin&&pick(list,hover),focus=list.find(p=>p.a.uid===s.focus)
+ const aim=ground(s,l,hover,select,pin,next,hovered)
  for(const f of s.fx)if(f.kind==='spell')spell(f,true)
- for(const a of s.towers)ally(s,a,promotion)
+ for(const f of s.fx)if(f.kind==='warn')danger(f,true)
+ const allies=s.towers.map(a=>ally(s,a,promotion))
  for(const p of list)if(!p.a.boss)enemy(p)
  if(boss)enemy(boss)
- if(!s.hero.respawn)ally(s,s.hero)
+ if(!s.hero.respawn)allies.push(ally(s,s.hero))
  for(const f of s.fx){
   if(f.kind==='spell')spell(f,false)
   else if(f.kind!=='warn')effect(f)
  }
+ for(const p of allies)allyStatus(p)
  for(let i=0;i<list.length;i++){
   const {a,x,y,w}=list[i],prev=list[i-1],next=list[i+1]
   const left=prev?.a.row===a.row?x-prev.x:64
   const right=next?.a.row===a.row?next.x-x:64
   const width=bound(Math.min(left-3,right-3,w*.72),25,60)
   if(!a.boss)bar(a,x,y-w*.46-8,width,'#ff7052')
-  if(a.stun)label('✦ ✦',x,y-w*.32,17)
+  if(a.stun)for(const side of [-1,1])star(x+side*11,y-w*.32,9,4,'#fff28a','#572d13')
  }
  if(hovered&&hovered!==focus)highlight(hovered,false)
  if(focus)highlight(focus,true)
  if(aim){
-  oval(aim.x,aim.y,14,14,'#77401c77','#fff7b4',3)
-  oval(aim.x,aim.y,4,4,'#fff7b4')
+  oval(aim.x,aim.y,15,15,aim.edge+'99',aim.light,3)
+  oval(aim.x,aim.y,4,4,aim.light)
+  for(const sign of [-1,1]){
+   segment(aim.x+sign*19,aim.y,aim.x+sign*26,aim.y,aim.light,3)
+   segment(aim.x,aim.y+sign*19,aim.x,aim.y+sign*26,aim.light,3)
+  }
  }
- for(const f of s.fx)if(f.kind==='warn')effect(f)
+ for(const f of s.fx)if(f.kind==='warn')danger(f,false)
  if(boss){
   const b=boss.a
   rect(375,612,690,39,18,'#3c1a25','#ecbf6c')

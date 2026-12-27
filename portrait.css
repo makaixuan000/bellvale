@@ -41,18 +41,38 @@
   .screenTitle {margin-bottom:22px}
   .chapters {flex-direction:column;gap:22px}
   .chapter {width:100%;display:grid;grid-template-columns:min(26vw,150px) 1fr;gap:8px;padding:9px 9px 13px 0}
-  .chapter .paint {height:auto;grid-row:1/4;margin:-9px 0 -13px;border:none;align-items:center}
+  .chapter .paint {height:auto;grid-row:1/6;margin:-9px 0 -13px;border:none;align-items:center}
   .paint canvas {width:95%!important;height:auto!important;margin:26px 0 0}
   .paint b {top:7px;left:50%;transform:translateX(-50%);padding:3px 9px;font-size:.85em;white-space:nowrap}
-  .chapter h3 {font-size:1.25em}
+  .chapter h3 {font-size:1.2em}
+  .chapterNote {font-size:.86em}
+  .chapter .paint canvas {width:100%!important}
   .level {margin:0;padding:8px;font-size:1em}
   .level small {font-size:.9em}
   .chapterActions {margin-top:21px}
   .chapterActions .chip {order:-1;width:100%;min-height:0;text-align:center;font-size:clamp(11px,3.2vw,16px)}
-  .brief {flex-wrap:wrap;gap:8px;margin:10px 0;padding:10px 4px}
-  .brief div {font-size:.85em}
-  .brief canvas,.book canvas,.choice canvas {width:clamp(45px,13vw,72px)!important;height:auto!important;margin:0}
-  .info {font-size:1em;padding:12px;line-height:1.65}
+  .panel:has(.scout),.panel:has(.enemyTabs){width:min(100%,650px);padding:16px 10px}
+  .scout h2{margin-bottom:4px}
+  .scout p{font-size:.94em;margin:4px 0 9px;line-height:1.4}
+  .route{flex-direction:column;gap:6px;padding:8px 6px;border-radius:13px}
+  .scoutMap{width:min(70vw,32dvh,310px);border-width:2px;border-radius:10px}
+  .report{font-size:.91em;line-height:1.48}
+  .report small{font-size:.94em;margin:4px 0 0}
+  .danger{gap:12px;justify-content:center;margin-bottom:4px}
+  .danger>div{gap:3px}
+  .danger i{width:min(3.55vw,20px);height:9px}
+  .brief{flex-wrap:wrap;gap:6px 3px;margin:11px 0 9px}
+  .brief button{flex:0 1 calc(20% - 3px);gap:1px;padding:3px 0;font-size:clamp(10px,2.75vw,15px);border-width:1px;border-radius:10px}
+  .brief small{font-size:1em;width:1.65em;line-height:1.45;border-width:1px;top:-4px;right:-3px}
+  .brief button canvas{width:min(9.1vw,55px)!important;height:auto!important;margin:0}
+  #foeInfo,.challenge,.scout .caution{font-size:.94em}
+  #foeInfo{padding:6px 8px}
+  .challenge{margin-top:8px}
+  .scout .actions{margin-top:12px}
+  .book canvas,.choice canvas {width:clamp(45px,13vw,72px)!important;height:auto!important;margin:0}
+  .book .heroLink canvas{width:16%!important}
+  .enemyTabs+.book article{min-height:0;font-size:inherit}
+  .enemyTabs+.book i{font-size:.87em}
   .book,.help {grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));max-height:60dvh;overflow-y:auto;gap:8px;margin:12px 0}
   .help div,.book article,.stat,.choice {font-size:inherit;min-height:0;padding:10px;border-radius:12px}
   .book,.help {font-size:inherit}
@@ -60,6 +80,7 @@
   .book i {font-size:.87em}
   .typeTabs {flex-wrap:wrap;gap:3px;padding:5px;border-radius:13px}
   .typeTab {font-size:1em;flex:1 1 22%;padding:7px 2px 9px;border-radius:9px}
+  .heroTabs .typeTab{flex:1 1 28%}
   .formCards {gap:clamp(4px,1.75vw,14px);margin:16px 0 13px}
   .formCard {border-radius:12px;border-width:2px;box-shadow:0 2px 0 var(--ink)}
   .formStage {gap:7px;padding:0 0 10px}
@@ -91,7 +112,9 @@
   .heroPicks,.armyPicks{gap:6px 4px}
   .heroPicks button,.armyPicks button{border-radius:10px;border-width:2px;gap:0;padding:5px 0;box-shadow:0 2px #966031}
   .heroPicks [aria-pressed=true],.armyPicks [aria-pressed=true]{box-shadow:0 2px #20554e}
-  .heroPicks canvas{width:min(20vw,11dvh,125px)!important;height:auto!important}
+  .heroPicks canvas{width:98%!important;height:auto!important;margin:8px 0 4px}
+  .heroPicks button b,.heroPicks button span{font-size:clamp(10px,2.8vw,16px)}
+  .heroPicks button[aria-pressed=true]::after{width:1.3em;height:1.3em;line-height:1.3em;font-size:.9em}
   .armyPicks canvas{width:min(15vw,8dvh,90px)!important;height:auto!important}
   .heroPicks b,.armyPicks b{font-size:1.1em}
   .heroPicks span,.armyPicks span,.armyPicks strong{font-size:.95em}
@@ -168,7 +191,7 @@
   @media (max-height:630px) {
     .panel:has(.formation){padding-block:10px}
     .formation h2{font-size:1.3em}
-    .heroPicks canvas{width:min(17vw,8dvh)!important}
+    .heroPicks canvas{width:min(13vw,8dvh)!important}
     .armyPicks canvas{width:min(13vw,6dvh)!important}
     .teamTabs{padding:2px;margin-bottom:6px}
     .teamTabs .typeTab{padding:5px 1px}

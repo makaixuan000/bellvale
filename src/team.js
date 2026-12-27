@@ -15,10 +15,13 @@ export const tactics={
 }
 const recommended=[
  ['mill','ranger','guard','bomb','ember','priest'],
+ ['mill','ranger','guard','bomb','frost','coil'],
  ['mill','ranger','guard','ember','frost','priest'],
  ['mill','ranger','guard','frost','ember','coil'],
+ ['mill','ranger','guard','ember','priest','coil'],
  ['mill','ranger','ember','frost','priest','coil'],
  ['mill','ranger','guard','ember','priest','coil'],
+ ['mill','ranger','guard','ember','frost','coil'],
  ['mill','ranger','guard','ember','frost','coil']
 ]
 export function draftTeam(i,team){
@@ -74,11 +77,12 @@ function teamAdvice(d){
  if(d.swap)return '请选择要替换的牌，或再点一次取消。'
  if(!['ranger','ember','frost','coil'].some(includes))return '缺少持续远程火力，建议带弓手或法师。'
  if(d.i===0&&!includes('ranger'))return '本关的额外挑战需要弓手。'
- if(d.i===2&&!includes('frost'))return '本关的额外挑战需要霜法师。'
- if(d.i===4&&(d.units.length<6||includes('bomb')))return '想拿挑战印记，需带六种常驻守军。'
+ if(d.i===3&&!includes('frost'))return '本关的额外挑战需要霜法师。'
+ if(d.i===6&&(d.units.length<6||includes('bomb')))return '想拿挑战印记，需带六种常驻守军。'
+ if(d.i>0&&heroes[d.hero].melee&&!includes('ranger')&&!includes('coil'))return '近战普攻打不到飞怪，带弓手或雷塔补足对空火力。'
  return levels[d.i].hint
 }
-export function teamMarkup(d,run,touch){
+export function teamMarkup(d,runLevel,touch){
  const m=levels[d.i],heroTab=d.tab==='heroes'
  return `<div class="formation ${d.tab}">
  <h2>出战准备 <span>${m.id} · ${m.name}</span></h2>
@@ -87,9 +91,9 @@ export function teamMarkup(d,run,touch){
  <div class="roster"><section class="captains">${heroPane(d)}</section><section class="troops">${armyPane(d,touch)}</section></div>
  <div class="teamFooter">
  <button class="btn recommend" data-code="recommend">推荐兵牌</button>
- <div>${teamAdvice(d)}${run?'<strong>开战将替换 '+levels[run.i].id+' 的中途存档。</strong>':''}</div>
+ <div>${teamAdvice(d)}${runLevel?'<strong>开战将替换 '+runLevel.id+' 的中途存档。</strong>':''}</div>
  <button class="gold nextPick" data-code="tab:army">挑选兵牌　›</button>
- <button class="gold depart" data-code="start:${d.i}" ${!d.units.length||d.swap?'disabled':''}>${run?'替换并开战':'进入战场　▶'}</button>
+ <button class="gold depart" data-code="start:${d.i}" ${!d.units.length||d.swap?'disabled':''}>${runLevel?'替换并开战':'进入战场　▶'}</button>
  </div></div>`
 }
 export function previewMarkup(id,key,back){
@@ -103,11 +107,12 @@ export function previewMarkup(id,key,back){
 // A separate, short encounter. Use the combat code for both targeting and effects.
 // No replay log, progress, cooldowns or achievements are shared with the real run.
 export function playPreview(canvas,hero,id,reduced){
- const level=levels[0],s=create(level,0,3,{hero,units:['guard']})
+ const level=levels[0],s=create(level,0,4,{hero,units:['guard']})
  const h=s.hero
  h.x=id==='e'?3.35:1.85
  h.level=heroes[hero].skills[id].level
  h.attack=5
+ if(hero==='bear'&&id==='e')h.hp=100
  if(hero==='luna'&&id==='e'){
   h.hp=60
   for(const row of [1,3]){

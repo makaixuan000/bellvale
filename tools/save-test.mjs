@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {fresh,parseSave,restore,read,persist} from '../src/save.js'
+import {fresh,parseSave,restore,read,persist,runIndex,canEnter,nextStage,rankOf} from '../src/save.js'
 
 const profile=fresh()
 profile.stars[0]=3
@@ -57,6 +57,22 @@ assert.deepEqual(resumedTeam.unlocked,team.units)
 const old=parseSave(serialize({...run,rules:2,log:[[0,{type:'skill',id:'r'}]]}))
 assert(restore(old).s.hero.cd.r>0,'legacy ultimates start unlocked')
 
+// Keep stars, seals and input logs attached to the same maps after inserting
+// three middle stages. An unlocked boss must remain accessible during migration.
+for(const rules of [1,2,3])for(let n=0;n<=6;n++){
+ const slots=[0,2,3,5,6,8],i=Math.min(n,5)
+ const old={v:1,stars:slots.map((_,j)=>j<n?2:0),seals:slots.map((_,j)=>j<n),audio:false,
+  run:{i,tick:90,log:[[0,move]],...(rules===1?{}:{rules}),...(rules===3?{team}:{})}}
+ const p=parseSave(JSON.stringify(old))
+ assert.equal(rankOf(p),n)
+ assert.equal(runIndex(p.run),slots[i])
+ assert(canEnter(p,slots[i]))
+ assert.equal(nextStage(p),n?1:0)
+ assert.deepEqual(p.stars.map(Boolean),p.seals)
+ assert.deepEqual(slots.map(k=>p.stars[k]),old.stars)
+ assert.deepEqual(restore(p).s,restore(parseSave(JSON.stringify(p))).s)
+}
+assert.throws(()=>parseSave(JSON.stringify({...fresh(),run:{i:2,tick:1,log:[],rules:4,team}})))
 const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
 let raw=null,recovered=false
 const storage={getItem:()=>raw,setItem:(_,value)=>{raw=value}}
@@ -73,7 +89,7 @@ try{
  assert.deepEqual(read(()=>{recovered=true}),profile)
  assert.equal(recovered,true)
  assert.equal(raw,corrupt)
- raw=JSON.stringify({...profile,v:2})
+ raw=JSON.stringify({...profile,v:99})
  assert.equal(read(),null)
  storage.getItem=storage.setItem=()=>{throw Error('storage disabled')}
  assert.equal(read(),null)

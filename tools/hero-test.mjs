@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
-import {levels} from '../src/levels.js'
-import {act,create,heroes,skillLevel,spawn} from '../src/sim.js'
+import {levels,legacyLevels} from '../src/levels.js'
+import {act,create,heroes,isBlocked,skillLevel,skillTarget,spawn,step} from '../src/sim.js'
 import {achieved,fresh,parseSave,restore} from '../src/save.js'
 import {testLevel} from './balance.mjs'
 
-const roster=['hero','flame','luna']
+const roster=['hero','flame','luna','bear','blade']
 const cards=['coil','ranger','frost','guard','ember','mill']
+assert.deepEqual(new Set(Object.keys(heroes)),new Set(roster))
 for(const hero of roster){
  const team={hero,units:cards}
- const s=create(levels[0],0,3,team)
+ const s=create(levels[0],0,4,team)
  assert.deepEqual(s.unlocked,cards)
  assert.equal(s.hero.id,hero)
  assert.equal(s.hero.hp,heroes[hero].hp)
@@ -16,15 +17,17 @@ for(const hero of roster){
  assert.equal(act(s,{type:'build',id:'coil',col:1,row:2}),'')
 
  for(const [id,level] of Object.entries({q:1,e:2,r:4})){
-  const a=create(levels[0],0,3,team)
+  const a=create(levels[0],0,4,team)
   const spec=heroes[hero].skills[id]
   assert.equal(spec.level,level)
   assert.equal(skillLevel(a,id),level)
   // Control the encounter so every skill hits the same target from one tile away.
   spawn(a,'ram',2,1,a.hero.x+1)
   if(spec.icon==='flameq')spawn(a,'rat',2,1,a.hero.x+3)
+  if(heroes[hero].melee)spawn(a,'owl',2,1,a.hero.x+1)
   const enemy=a.mobs[0],h=a.hero
-  h.hp-=50
+  const flyer=a.mobs.find(m=>m.type==='owl')
+  h.hp-=100
   if(spec.heal){
    assert.equal(act(a,{type:'build',id:'guard',col:2,row:2}),'')
    a.towers[0].hp-=100
@@ -43,6 +46,7 @@ for(const hero of roster){
   assert(act(a,cast),'cooldown')
   assert(a.fx.some(f=>f.kind==='spell'&&f.icon===spec.icon))
   assert(enemy.hp<before,hero+' '+id)
+  if(flyer)assert(flyer.hp<flyer.maxHp,hero+' '+id+' hits flyers')
   if(spec.slow)assert.equal(enemy.slow,spec.slow)
   if(spec.stun)assert.equal(enemy.stun,spec.stun)
   if(spec.icon==='flameq')assert(a.mobs[1].hp<a.mobs[1].maxHp)
@@ -50,11 +54,70 @@ for(const hero of roster){
    assert(h.hp>health)
    assert.equal(a.towers[0].hp,a.towers[0].maxHp-100+spec.heal)
   }
+  if(hero==='bear'&&id==='e'){
+   assert.equal(h.hp,health+spec.selfHeal)
+   assert.equal(h.invuln,spec.invuln)
+  }
   if(id==='q'){
    if(hero==='hero')assert(h.x>origin)
    else assert.equal(h.x,origin)
   }
  }
+}
+
+// Airborne enemies neither occupy a build tile nor take melee hits, even on focus.
+assert(heroes.blade.period<heroes.bear.period)
+for(const hero of ['bear','blade']){
+ const s=create(levels[0],0,4,{hero,units:cards})
+ for(const type of ['bat','wasp','owl','gull'])spawn(s,type,2,1,3.65)
+ const flyers=s.mobs.slice()
+ assert.equal(act(s,{type:'focus',uid:flyers[0].uid}),'')
+ assert.equal(act(s,{type:'build',id:'guard',col:3,row:2}),'')
+ for(let i=0;i<4;i++)step(s)
+ assert.equal(s.hero.attack,0)
+ assert.equal(s.towers[0].attack,0)
+ for(const x of [3.9,4.1,2.7,4.7])spawn(s,'ram',2,1,x)
+ s.towers[0].attack=1
+ const [first,second,behind,distant]=s.mobs.slice(flyers.length)
+ step(s)
+ const spec=heroes[hero]
+ assert(flyers.every(m=>m.x<3.65&&m.hp===m.maxHp))
+ assert.equal(first.maxHp-first.hp,spec.damage)
+ assert.equal(second.maxHp-second.hp,hero==='bear'?Math.round(spec.damage*spec.cleave):0)
+ assert.equal(behind.hp,behind.maxHp)
+ assert.equal(distant.hp,distant.maxHp)
+ assert(s.fx.some(f=>f.kind==='slash'&&f.hero===hero))
+ assert.equal(s.hero.attack,spec.period)
+}
+
+// Both versions of 2-1 put a wall at (4,2). Only the new rules block the hero.
+const knight={hero:'hero',units:cards}
+const crossing={x:5.5,y:2.5}
+for(const rules of [1,2,3,4]){
+ const level=(rules===4?levels:legacyLevels).find(l=>l.id==='2-1')
+ const s=create(level,0,rules,knight),h=s.hero
+ assert.equal(isBlocked(s,4,2),rules===4)
+ const preview=skillTarget(h,'q',crossing.x,crossing.y,s)
+ assert.equal(act(s,{type:'skill',id:'q',...crossing}),'')
+ assert.deepEqual({x:h.x,y:h.y},preview)
+ if(rules<4)assert.deepEqual(preview,crossing)
+ else assert(h.x>3.5&&h.x<4)
+}
+{
+ const s=create(levels.find(l=>l.id==='2-1'),0,4,knight),h=s.hero
+ assert.equal(act(s,{type:'move',...crossing}),'')
+ const before=structuredClone(s)
+ assert(act(s,{type:'move',x:4.5,y:2.5}))
+ assert.deepEqual(s,before)
+ for(let i=0;i<90&&h.goal;i++){
+  step(s)
+  assert(!isBlocked(s,Math.floor(h.x),Math.floor(h.y)))
+ }
+ assert.deepEqual({x:h.x,y:h.y},crossing)
+ for(let i=0;i<8;i++)step(s,{dx:-1})
+ assert(h.x>=5&&h.x<5.1)
+ step(s,{dx:-1,dy:1})
+ assert(h.x>=5&&h.y>2.5)
 }
 
 // Real play checks XP unlocks and compares a late-game save with the live state,
@@ -64,7 +127,7 @@ for(const [i,l] of levels.entries()){
  const profile=fresh()
  profile.stars.fill(3,0,i)
  profile.team=team
- const run=profile.run={i,rules:3,team,tick:0,log:[]}
+ const run=profile.run={i,rules:4,team,tick:0,log:[]}
  const casts=new Set()
  let checked=false
  const result=testLevel(l,'skilled',i,(tick,cmd,s)=>{
@@ -85,8 +148,8 @@ for(const [i,l] of levels.entries()){
  assert.equal(result.status,'win',l.id+' '+team.hero)
  assert(checked,l.id+' missing checkpoint')
  assert.deepEqual(casts,new Set(['q','e','r']))
- if(i===4){
-  const win={rules:3,status:result.status}
+ if(i===6){
+  const win={rules:4,status:result.status}
   assert(achieved(i,win,run.log))
   assert(!achieved(i,win,run.log.filter(([,cmd])=>cmd.id!=='coil')))
  }

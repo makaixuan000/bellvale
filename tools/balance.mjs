@@ -1,8 +1,9 @@
 // 只通过公开指令游玩。禁用时间跳跃、改钱、读取未来出兵表等捷径。
-import {levels} from '../src/levels.js'
+import {levels,legacyLevels} from '../src/levels.js'
 import {create, act, step, units, upgradeCost, skillLevel} from '../src/sim.js'
 import {pathToFileURL} from 'node:url'
 
+export const sampleTeam={hero:'hero',units:['mill','ranger','guard','ember','frost','coil']}
 const modes = ['idle','casual','skilled']
 const rows = [2,1,3,0,4]
 const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y)
@@ -87,7 +88,8 @@ function fight(s,skilled,send) {
 export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onCommand,team){
   if(!modes.includes(mode)) throw Error('Unknown mode '+mode)
   const skilled=mode==='skilled'
-  const s=create(level,rank,team?3:2,team)
+  const legacy=legacyLevels.includes(level)
+  const s=legacy?create(level,rank,team?3:2,team):create(level,rank,4,team||sampleTeam)
   const build=plan(level,s,skilled)
   const moves={}
   let tick=0
@@ -138,7 +140,7 @@ if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
       const commands=[]
       const replay=args.includes('--replay')
       const rank=opt('rank')===undefined?levels.indexOf(level):Number(opt('rank'))
-      if(!Number.isInteger(rank)||rank<0||rank>6) throw Error('rank 取 0 到 6 的整数')
+      if(!Number.isInteger(rank)||rank<0||rank>levels.length) throw Error('rank 超出关卡总数')
       const result=testLevel(level,mode,rank,replay ? (tick,cmd)=>commands.push({tick,cmd}) : undefined)
       out.push(replay ? {...result,commands} : result)
     }

@@ -1,10 +1,16 @@
 // Save only inputs. Resume deterministically with the same 30 Hz game simulation.
 // Never use imported text as HTML, JS code or arbitrary object paths.
-import {levels} from './levels.js'
+import {levels,legacyLevels} from './levels.js'
 import {create,act,step,validTeam} from './sim.js'
 const key='bellvale.v1'
-export function fresh(){return {v:1,stars:[0,0,0,0,0,0],seals:Array(6).fill(false),audio:true,run:null}}
+// Keep old replay indices untouched. Only the campaign map gains a middle stage.
+const originalSlots=[0,2,3,5,6,8]
+export const runIndex=r=>r.rules===4?r.i:originalSlots[r.i]
+export const runLevel=r=>(r.rules===4?levels:legacyLevels)[r.i]
+export function fresh(){return {v:2,stars:levels.map(()=>0),seals:levels.map(()=>false),audio:true,run:null}}
 export const rankOf=p=>p.stars.filter(Boolean).length
+export const nextStage=p=>p.stars.findIndex(n=>!n)
+export const canEnter=(p,i)=>!!levels[i]&&(i===0||!!p.stars[i]||!!p.stars[i-1]||p.pass===i)
 const between=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b
 const fields={
  keys:['dx','dy'],build:['id','row','col'],upgrade:['row','col'],sell:['row','col'],
@@ -27,11 +33,12 @@ function validateRun(p){
 export function restore(p){
  const r=p.run
  const rank=rankOf(p)
- if(!r||!between(r.i,0,Math.min(5,rank))||!between(r.tick,0,36000)||!Array.isArray(r.log)||r.log.length>65000)throw Error('invalid run')
+ if(!r||!between(r.i,0,r.rules===4?levels.length-1:Math.min(originalSlots.length-1,rank))||
+    (r.rules===4&&!canEnter(p,r.i))||!between(r.tick,0,36000)||!Array.isArray(r.log)||r.log.length>65000)throw Error('invalid run')
  // The recorded roster belongs to the run. Changing a preferred team later
  // must never change an in-progress replay or the original fixed decks.
- const expectedFields=r.rules===3?5:r.rules===2?4:!Object.hasOwn(r,'rules')?3:0
- if(!expectedFields||Object.keys(r).length!==expectedFields||(r.rules===3&&!validTeam(r.team)))throw Error('invalid rules')
+ const expectedFields=r.rules===4||r.rules===3?5:r.rules===2?4:!Object.hasOwn(r,'rules')?3:0
+ if(!expectedFields||Object.keys(r).length!==expectedFields||(r.rules>=3&&!validTeam(r.team))||(r.rules===3&&!['hero','luna','flame'].includes(r.team.hero)))throw Error('invalid rules')
  const cached=prepared.get(r)
  if(cached){
   prepared.delete(r)
@@ -42,7 +49,7 @@ export function restore(p){
   if(!Array.isArray(entry)||entry.length!==2||!between(entry[0],previous,r.tick)||!validCommand(entry[1]))throw Error('invalid log')
   previous=entry[0]
  }
- const s=create(levels[r.i],rank,r.rules??1,r.team),v={dx:0,dy:0}
+ const s=create(runLevel(r),rank,r.rules??1,r.team),v={dx:0,dy:0}
  let j=0
  for(let t=0;t<=r.tick;t++){
   while(j<r.log.length&&r.log[j][0]===t){
@@ -63,9 +70,22 @@ export function restore(p){
 function decode(raw){
  if(typeof raw!=='string'||raw.length>6000000)throw Error('size')
  const p=JSON.parse(raw)
- if(!p||p.v!==1||!Array.isArray(p.stars)||p.stars.length!==6||p.stars.some((a,i)=>!between(a,0,3)||(i>0&&a>0&&!p.stars[i-1]))||typeof p.audio!=='boolean')throw Error('format')
- if(!Array.isArray(p.seals)||p.seals.length!==6||p.seals.some((a,i)=>typeof a!=='boolean'||(a&&!p.stars[i])))throw Error('seals')
- const profile={v:1,stars:p.stars,seals:p.seals,audio:p.audio,run:p.run}
+ if(!p||![1,2].includes(p.v)||typeof p.audio!=='boolean')throw Error('format')
+ const old=p.v===1,count=old?originalSlots.length:levels.length
+ if(!Array.isArray(p.stars)||p.stars.length!==count||p.stars.some(a=>!between(a,0,3)))throw Error('stars')
+ if(!Array.isArray(p.seals)||p.seals.length!==count||p.seals.some((a,i)=>typeof a!=='boolean'||(a&&!p.stars[i])))throw Error('seals')
+ // A migrated campaign can have empty middle slots, but never skipped chapter gates.
+ const profile={...fresh(),audio:p.audio,run:p.run}
+ for(let i=0;i<count;i++){
+  const j=old?originalSlots[i]:i
+  if(p.stars[i]&&j&&!profile.stars[j-1]&&!(j%3===2&&profile.stars[j-2]))throw Error('progress')
+  profile.stars[j]=p.stars[i];profile.seals[j]=p.seals[i]
+ }
+ // Retain access to a boss the player had already unlocked under the six-stage map.
+ const pass=old?originalSlots[rankOf(profile)]:p.pass
+ if(!old&&pass!==undefined&&(![2,5,8].includes(pass)||!profile.stars[pass-2]))throw Error('pass')
+ if([2,5,8].includes(pass))profile.pass=pass
+ if(old&&p.run?.rules===4)throw Error('invalid run version')
  if(Object.hasOwn(p,'team')){
   if(!validTeam(p.team))throw Error('invalid team')
   profile.team=p.team
@@ -95,14 +115,17 @@ export function persist(p){
 // Optional challenges reward a seal only. They never gate the next level or affect balance.
 export const goals=[
  '前三分钟内，在五路都部署过弓手',
+ '通关时保有两名三阶守军',
  '全局至多建造一次磨坊',
  '在五路都部署过霜法师',
+ '至少施放十次英雄技能',
  '英雄全程不倒下',
  '六种常驻守军各部署至少一次',
+ '守住全部五路，城防未受损',
  '零漏怪，且 Q、E、R 各用至少五次'
 ]
-export function goalFor(i,rules=3){
- return i===4&&rules!==3?'七种常驻守军各部署至少一次':goals[i]
+export function goalFor(i,rules=4){
+ return i===6&&rules<3?'七种常驻守军各部署至少一次':goals[i]
 }
 export function achieved(i,s,log){
  if(s.status!=='win')return false
@@ -110,11 +133,14 @@ export function achieved(i,s,log){
  const rows=(id,last=Infinity)=>new Set(builds.filter(([t,c])=>c.id===id&&t<last).map(([,c])=>c.row)).size
  switch(i){
  case 0:return rows('ranger',180*30)===5
- case 1:return builds.filter(([,c])=>c.id==='mill').length<=1
- case 2:return rows('frost')===5
- case 3:return s.hero.deaths===0
- case 4:return new Set(builds.map(([,c])=>c.id).filter(id=>id!=='bomb')).size===(s.rules===3?6:7)
- case 5:return !s.leaks&&['q','e','r'].every(k=>log.filter(([,c])=>c.type==='skill'&&c.id===k).length>=5)
+ case 1:return s.towers.filter(t=>t.tier===3).length>=2
+ case 2:return builds.filter(([,c])=>c.id==='mill').length<=1
+ case 3:return rows('frost')===5
+ case 4:return log.filter(([,c])=>c.type==='skill').length>=10
+ case 5:return s.hero.deaths===0
+ case 6:return new Set(builds.map(([,c])=>c.id).filter(id=>id!=='bomb')).size===(s.rules>=3?6:7)
+ case 7:return !s.leaks
+ case 8:return !s.leaks&&['q','e','r'].every(k=>log.filter(([,c])=>c.type==='skill'&&c.id===k).length>=5)
  default:return false
  }
 }

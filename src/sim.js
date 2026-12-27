@@ -1,5 +1,5 @@
 // 铃谷守卫战 • deterministic battle rules. All geometry in tile widths, clocks in seconds.
-import { levels } from './levels.js'
+import { levels, legacyLevels } from './levels.js'
 
 export const units = {
   mill:   { name: '磨坊',   cost:75,  cd:12, hp:120, range:0,    period:10,   desc:'每 10 秒产 8 金，最多 3 座。' },
@@ -16,13 +16,20 @@ export const enemies = {
   rat:    { name:'拾荒鼠',   hp:90,   speed:0.28,  damage:16, leak:1, xp:1, gold:3, desc:'成群冲击，适合用范围技能解决。' },
   boar:   { name:'冲锋野猪', hp:125,  speed:0.48,  damage:23, leak:1, xp:1, gold:4, desc:'移动很快，撞到第一个目标时双倍伤害。' },
   shell:  { name:'石甲虫',   hp:220,  speed:0.17,  damage:26, leak:2, xp:2, gold:5, desc:'物理伤害减半，法术和英雄技能无视护甲。' },
-  bat:    { name:'翼蝠',     hp:75,   speed:0.38,  damage:0,  leak:1, xp:1, gold:3, desc:'飞越地面阻挡，弓手与法术可以对空。' },
+  bat:    { name:'翼蝠',     hp:75,   speed:0.38,  damage:0,  leak:1, xp:1, gold:3, flying:true, desc:'飞越地面阻挡，弓手与法术可以对空。' },
+  hare:   { name:'飞奔野兔', hp:90,   speed:0.58,  damage:15, leak:1, xp:1, gold:3, desc:'地面冲刺比野猪还快，用盾卫截住，或用冰箭减速。' },
+  wasp:   { name:'疾风黄蜂', hp:68,   speed:0.49,  damage:0,  leak:1, xp:1, gold:3, flying:true, desc:'飞过盾卫，顺风时尤其快。用弓手在远处击落。' },
+  owl:    { name:'铠翼鸮',   hp:165,  speed:0.31,  damage:0,  leak:2, xp:2, gold:5, flying:true, desc:'飞得慢，生命高，一只就能扣掉两点城防。趁早集火。' },
+  sprout: { name:'树精',     hp:180,  speed:0.24,  damage:28, leak:2, xp:2, gold:5, desc:'每 4 秒恢复自身 6% 的生命。集中火力，别让它拖住前排。' },
+  gull:   { name:'掠潮海鸥', hp:78,   speed:0.61,  damage:0,  leak:1, xp:1, gold:4, flying:true, desc:'飞行速度最快。涨潮前部署弓手或霜法师，英雄也能下水支援。' },
+  turtle: { name:'铁甲龟',   hp:315,  speed:0.16,  damage:36, leak:3, xp:3, gold:7, desc:'龟甲抵消 65% 的物理伤害。用炎术师、雷塔或英雄技能破甲。' },
   shaman: { name:'绿焰巫师', hp:150,  speed:0.2,   damage:18, leak:2, xp:2, gold:5, desc:'每 6 秒治疗附近同伴，优先集火。' },
   ram:    { name:'攻城羊',   hp:350,  speed:0.19,  damage:55, leak:3, xp:3, gold:7, desc:'锤击时波及周围，避免前线过于密集。' },
   badger: { name:'山獾公爵', hp:4550, speed:0.13,  damage:55, leak:12, xp:8, gold:30, boss:true, desc:'盯上最前排的防线，红圈内的单位会受伤。' },
   moth:   { name:'月蛾女王', hp:7450, speed:0.115, damage:44, leak:12, xp:8, gold:30, boss:true, desc:'沿地面推进，周期召来两路翼蝠。' },
   crab:   { name:'铁钳海盗', hp:11000, speed:0.112, damage:68, leak:12, xp:8, gold:30, boss:true, desc:'双重轰击前后排，半血后进入狂暴。' }
 }
+export const isFlying = id => !!enemies[id]?.flying
 export const heroes = {
   hero:{
     name:'铃骑士',role:'突进控制',desc:'生命高，能冲进敌群拦路，再用寒潮减速。普攻造成物理伤害。',
@@ -50,6 +57,24 @@ export const heroes = {
       e:{name:'星愈',icon:'lunae',level:2,cd:16,radius:2.05,damage:24,heal:70,slow:3,color:'#6cf7bf',desc:'为自己和周围 2.05 格的友军恢复 70 生命，伤害并减速敌人 3 秒。'},
       r:{name:'月蚀',icon:'lunar',level:4,cd:42,radius:2.1,damage:160,stun:3.5,color:'#bd9cff',desc:'以月影笼罩目标周围 2.1 格，造成伤害并眩晕 3.5 秒。'}
     }
+  },
+  bear:{
+    name:'岩斧战士',role:'近战群劈',desc:'巨斧横劈前方地面敌人，副目标承受 65% 物理伤害。技能可对空。',
+    hp:250,range:1,damage:30,period:0.75,melee:true,cleave:0.65,color:'#ffc563',
+    skills:{
+      q:{name:'横扫千军',icon:'bearq',level:1,cd:6,reach:1,radius:1.2,damage:88,color:'#ffad4b',desc:'向 1 格内挥斧，对落点周围 1.2 格造成 88 伤害。'},
+      e:{name:'铁壁战吼',icon:'beare',level:2,cd:15,radius:1.35,damage:48,selfHeal:90,invuln:1.5,color:'#ffde76',desc:'自身回复 90 生命并无敌 1.5 秒，对周围 1.35 格造成 48 伤害。'},
+      r:{name:'裂地重斩',icon:'bearr',level:4,cd:42,radius:2.1,damage:200,stun:2.8,color:'#ff8447',desc:'震裂大地，对目标周围 2.1 格造成 200 伤害，眩晕 2.8 秒。'}
+    }
+  },
+  blade:{
+    name:'竹影剑客',role:'近战快攻',desc:'双剑连续斩击单个地面敌人，造成物理伤害。贴身开旋风，技能可对空。',
+    hp:170,range:0.95,damage:13,period:0.3,melee:true,color:'#a2ffdb',
+    skills:{
+      q:{name:'竹叶斩',icon:'bladeq',level:1,cd:5,length:2.8,radius:0.55,damage:72,color:'#71ffe1',desc:'朝目标方向挥出 2.8 格剑气，对沿途敌人造成 72 伤害。'},
+      e:{name:'剑刃旋风',icon:'bladee',level:2,cd:14,radius:1.65,damage:116,slow:2,color:'#60efad',desc:'双剑卷起旋风，对周围 1.65 格造成 116 伤害，减速 2 秒。'},
+      r:{name:'万剑飞雨',icon:'blader',level:4,cd:42,radius:2.2,damage:285,color:'#83f5ff',desc:'召来剑雨，对目标周围 2.2 格造成 285 伤害。'}
+    }
   }
 }
 export const MAX_UNITS=6
@@ -62,7 +87,7 @@ export function validTeam(team) {
 }
 // Legacy saves replay with all three knight abilities available from the start.
 export function skillLevel(s,id) {
-  return s.rules===3?heroes[s.hero.id].skills[id].level:1
+  return s.rules>=3?heroes[s.hero.id].skills[id].level:1
 }
 export const perks = {
   purse:{name:'丰收礼',desc:'立得 230 金，每座磨坊每轮再多产 3 金。'},
@@ -82,27 +107,28 @@ const choices = [
   [180,'purse','sight','sprint'], [360,'armor','arcane','echo'], [480,'forge','hunter','shield']
 ]
 function offer(s,id) {
-  if(s.rules!==3) return id
+  if(s.rules<3) return id
   if(id==='sight'&&!s.unlocked.includes('ranger')) return 'focus'
   if(id==='armor'&&!s.unlocked.some(k=>units[k].hp)) return 'vigor'
   if(id==='echo'&&!s.unlocked.some(k=>k!=='mill'&&k!=='bomb')) return 'haste'
   return id
 }
 const lineups = {'1-1':4,'1-2':5,'2-1':6,'2-2':7,'3-1':8,'3-2':8}
-const catalogue = new Map()
-function compile(level) {
-  catalogue.set(level.id, {
-    level, spawns:level.waves.flatMap((w,i)=>w.spawns.map(x=>({...x,wave:i+1}))).sort((a,b)=>a.t-b.t)
-  })
+// A six-stage replay and a new battle can share an id but never their spawn table.
+function compile(stages) {
+  return new Map(stages.map(level=>[level.id,{
+    level, spawns:level.waves.flatMap((w,i)=>w.spawns.map(x=>({...x,wave:i+1})))
+  }]))
 }
-levels.forEach(compile)
+const catalogue=compile(levels), legacyCatalogue=compile(legacyLevels)
+const battle=s=>(s.rules>=4?catalogue:legacyCatalogue).get(s.levelId)
 
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const dec=(v,dt)=>v<=dt+1e-9 ? 0 : v-dt
 const has=(s,id)=>s.picked.includes(id)
 const tileOk=(col,row)=>Number.isInteger(col)&&Number.isInteger(row)&&col>=0&&col<7&&row>=0&&row<5
-const rowEffect=(s,kind,row)=>catalogue.get(s.levelId).level.events.some(a=>a.kind===kind&&a.at<=s.time&&s.time<a.end&&a.rows.includes(row))
+const rowEffect=(s,kind,row)=>battle(s).level.events.some(a=>a.kind===kind&&a.at<=s.time&&s.time<a.end&&a.rows.includes(row))
 const alive=u=>u.hp>0
 export const multiplier=[0,1,1.65,2.55]
 const baseHp=12
@@ -110,13 +136,13 @@ const organicColor='#97ff9a'
 const goldColor='#ffe18b'
 const frostColor='#99eeff'
 
-export function create(level,rank=0,rules=2,team) {
-  if(rules===3&&!validTeam(team)) throw Error('invalid team')
-  const id=rules===3?team.hero:'hero',hp=heroes[id].hp
-  if (catalogue.get(level.id)?.level!==level) compile(level)
+export function create(level,rank=0,rules=4,team) {
+  if(rules>=3&&!validTeam(team)) throw Error('invalid team')
+  const id=rules>=3?team.hero:'hero',hp=heroes[id].hp
+  const maxRank=rules>=4?levels.length:legacyLevels.length
   const s={
-    levelId:level.id, rules, rank:clamp(Math.trunc(rank)||0,0,6), time:0, coins:level.coins, hp:baseHp,maxHp:baseHp,kills:0,wave:1,
-    status:'play',offers:[],picked:[],unlocked:rules===3?team.units.slice():Object.keys(units).slice(0,lineups[level.id]||8),
+    levelId:level.id, rules, rank:clamp(Math.trunc(rank)||0,0,maxRank), time:0, coins:level.coins, hp:baseHp,maxHp:baseHp,kills:0,wave:1,
+    status:'play',offers:[],picked:[],unlocked:rules>=3?team.units.slice():Object.keys(units).slice(0,lineups[level.id]||8),
     cd:Object.fromEntries(Object.keys(units).map(k=>[k,0])), towers:[],mobs:[],fx:[],focus:0,
     hero:{id,x:3.5,y:2.5,hp,maxHp:hp,level:1,xp:0,nextXp:6,deaths:0,cd:{q:0,e:0,r:0},respawn:0,
       swing:0,face:1,invuln:0,rest:0,attack:0,goal:null},
@@ -177,6 +203,55 @@ function perk(s,id) {
   return ''
 }
 
+export function isBlocked(s,col,row) {
+  return s.rules>=4&&battle(s).level.blocked.some(([c,r])=>c===col&&r===row)
+}
+
+// Clip the whole segment, including dashes and diagonal corner crossings.
+// Stop just before the first wall so the hero stays in a walkable tile.
+function freeFraction(s,a,b) {
+  const dx=b.x-a.x,dy=b.y-a.y
+  let limit=1
+  for(const [c,r] of battle(s).level.blocked) {
+    if(!dx&&(a.x<c||a.x>=c+1)||!dy&&(a.y<r||a.y>=r+1)) continue
+    const enter=Math.max(dx?((dx>0?c:c+1)-a.x)/dx:-Infinity,dy?((dy>0?r:r+1)-a.y)/dy:-Infinity)
+    const leave=Math.min(dx?((dx>0?c+1:c)-a.x)/dx:Infinity,dy?((dy>0?r+1:r)-a.y)/dy:Infinity)
+    if(leave<=0||enter>leave||enter>limit) continue
+    if(enter===1&&(Math.floor(b.x)!==c||Math.floor(b.y)!==r)) continue
+    limit=Math.max(0,enter-1e-5)
+  }
+  return limit
+}
+
+// On this small board the only useful turns are clear corners of obstacles.
+// Dijkstra on those visible points keeps the final click separate for the HUD.
+function route(s,goal) {
+  const h=s.hero
+  if(freeFraction(s,h,goal)===1) return []
+  const end={...goal,cost:Infinity}
+  const open=[{x:h.x,y:h.y,cost:0},end]
+  for(const [c,r] of battle(s).level.blocked) {
+    for(const x of [c-0.2,c+1.2]) for(const y of [r-0.2,r+1.2]) {
+      if(x<0||x>7||y<0||y>5||isBlocked(s,Math.floor(x),Math.floor(y))) continue
+      open.push({x,y,cost:Infinity})
+    }
+  }
+  while(open.length) {
+    open.sort((a,b)=>b.cost-a.cost)
+    const p=open.pop()
+    if(p.cost===Infinity) return null
+    if(p===end) {
+      const path=[]
+      for(let q=p.prev;q.prev;q=q.prev) path.unshift({x:q.x,y:q.y})
+      return path
+    }
+    for(const q of open) {
+      const cost=p.cost+dist(p,q)
+      if(cost<q.cost&&freeFraction(s,p,q)===1) {q.cost=cost;q.prev=p}
+    }
+  }
+}
+
 export function act(s,cmd) {
   const {type,id,col,row,x,y,uid}=cmd
   if (type==='perk') return perk(s,id)
@@ -190,7 +265,14 @@ export function act(s,cmd) {
     if (s.hero.respawn) return '英雄正在复活'
     if (type==='skill') return cast(s,id,x,y)
     if (!Number.isFinite(x)||!Number.isFinite(y)) return '请选择落点'
-    s.hero.goal={x:clamp(x,0.18,6.82),y:clamp(y,0.2,4.8)}
+    const goal={x:clamp(x,0.18,6.82),y:clamp(y,0.2,4.8)}
+    if(s.rules>=4) {
+      if(isBlocked(s,Math.floor(goal.x),Math.floor(goal.y))) return '障碍格无法落脚'
+      const path=route(s,goal)
+      if(!path) return '此处无法到达'
+      s.hero.path=path
+    }
+    s.hero.goal=goal
     s.focus=0
     return ''
   }
@@ -211,16 +293,16 @@ export function act(s,cmd) {
     }
     return ''
   }
-  if (type!=='build'||!s.unlocked.includes(id)) return s.rules===3?'本次未携带这个兵种':'兵种尚未解锁'
+  if (type!=='build'||!s.unlocked.includes(id)) return s.rules>=3?'本次未携带这个兵种':'兵种尚未解锁'
   if(t) return '格子已被占用'
   if(id==='mill'&&s.towers.filter(a=>a.type==='mill').length>=3) return '最多建造 3 座磨坊'
-  if(catalogue.get(s.levelId).level.blocked.some(p=>p[0]===col&&p[1]===row)) return '地形不允许部署'
+  if(battle(s).level.blocked.some(p=>p[0]===col&&p[1]===row)) return '地形不允许部署'
   if(rowEffect(s,'flood',row)) return '水位退去后才能部署'
   const spec=units[id]
   if(s.cd[id]>0) return '冷却中，还需 '+Math.ceil(s.cd[id])+' 秒'
   if(s.coins<spec.cost) return '还差 '+(spec.cost-s.coins)+' 金'
   const p={x:col+0.5,y:row+0.5}
-  if(id!=='bomb'&&s.mobs.some(m=>m.type!=='bat'&&m.row===row&&Math.abs(m.x-p.x)<0.38)) return '敌军正占据此格'
+  if(id!=='bomb'&&s.mobs.some(m=>!isFlying(m.type)&&m.row===row&&Math.abs(m.x-p.x)<0.38)) return '敌军正占据此格'
   s.coins-=spec.cost;s.cd[id]=spec.cd*(has(s,'forge')?0.5:1)
   if(id==='bomb') {
     blast(s,p,spec.range,spec.damage,0.55,0,'#ff9632')
@@ -237,15 +319,17 @@ export function act(s,cmd) {
 
 export function spawn(s,type,row,wave,entry=7.55) {
   const spec=enemies[type], boss=!!spec.boss
-  const chapter=catalogue.get(s.levelId).level.chapter
-  const pressure=[0,0.17,0.25,0.19][chapter]
-  const hp=Math.round(spec.hp*(boss?1:1+0.09*(wave-1)+pressure*Math.max(0,wave-3)+0.05*(chapter-1)))
+  const {chapter,difficulty}=battle(s).level
+  const pressure=s.rules>=4?0.17+0.008*difficulty:[0,0.17,0.25,0.19][chapter]
+  const start=s.rules>=4?0.025*difficulty:0.05*(chapter-1)
+  const hp=Math.round(spec.hp*(boss?1:1+0.09*(wave-1)+pressure*Math.max(0,wave-3)+start))
   s.mobs.push({uid:s.serial++,type,row,x:entry,y:row+0.5,hp,maxHp:hp,boss,
-    slow:0,stun:0,face:-1,swing:0,attack:0,special:boss?4:3,first:true,enraged:false})
+    slow:0,stun:0,face:-1,swing:0,attack:0,special:boss||type==='sprout'?4:3,first:true,enraged:false})
 }
 function damage(s,m,amount,physical=false,color='#ffd194') {
   if(!alive(m)) return
   if(physical&&m.type==='shell') amount*=0.5
+  if(physical&&m.type==='turtle') amount*=0.35
   if(s.focus===m.uid&&has(s,'focus')) amount*=1.35
   if(has(s,'hunter')&&(m.boss||m.hp<m.maxHp*0.5)) amount*=1.5
   m.hp=Math.max(0,m.hp-Math.round(amount*(1+0.02*s.rank)))
@@ -264,7 +348,7 @@ function damage(s,m,amount,physical=false,color='#ffd194') {
     h.nextXp+=4
     h.maxHp+=16
     if(!h.respawn) h.hp=Math.min(h.maxHp,h.hp+60)
-    const learned=s.rules===3&&Object.values(heroes[h.id].skills).find(skill=>skill.level===h.level)
+    const learned=s.rules>=3&&Object.values(heroes[h.id].skills).find(skill=>skill.level===h.level)
     text(s,h,learned?'解锁 '+learned.name:'Lv.'+h.level,learned?goldColor:organicColor)
     ring(s,h,0.90,organicColor)
   }
@@ -279,15 +363,24 @@ function blast(s,p,radius,amount,stun,slow,color,showRing=true) {
   }
 }
 // Both the aiming overlay and the simulation use these exact endpoints.
-export function skillTarget(h,id,x,y) {
+export function skillTarget(h,id,x,y,s) {
   if(id==='e') return {x:h.x,y:h.y}
-  const {length}=heroes[h.id].skills[id]
+  const {length,reach}=heroes[h.id].skills[id]
   const p={x:Number.isFinite(x)?clamp(x,0,7):h.x+h.face*2,y:Number.isFinite(y)?clamp(y,0,5):h.y}
-  if(!length) return p
   let dx=p.x-h.x,dy=p.y-h.y
+  if(reach) {
+    const k=Math.min(1,reach/Math.max(Math.hypot(dx,dy),1e-6))
+    return {x:h.x+dx*k,y:h.y+dy*k}
+  }
+  if(!length) return p
   if(h.id==='hero') {
     const k=Math.min(1,length/Math.max(Math.hypot(dx,dy),1e-6))
-    return {x:clamp(h.x+dx*k,0.18,6.82),y:clamp(h.y+dy*k,0.2,4.8)}
+    const end={x:clamp(h.x+dx*k,0.18,6.82),y:clamp(h.y+dy*k,0.2,4.8)}
+    if(s?.rules>=4) {
+      const t=freeFraction(s,h,end)
+      if(t<1) return {x:h.x+(end.x-h.x)*t,y:h.y+(end.y-h.y)*t}
+    }
+    return end
   }
   if(!dx&&!dy) dx=h.face
   const k=Math.min(length/Math.hypot(dx,dy),
@@ -300,19 +393,20 @@ function cast(s,id,x,y) {
   const spec=skills[id],level=skillLevel(s,id)
   if(h.level<level) return '英雄达到 '+level+' 级解锁'+spec.name
   if(h.cd[id]>0) return '技能冷却中，还需 '+Math.ceil(h.cd[id])+' 秒'
-  const p=skillTarget(h,id,x,y),start={x:h.x,y:h.y}
+  const p=skillTarget(h,id,x,y,s),start={x:h.x,y:h.y}
   const boost=(1+(h.level-1)*0.065)*(has(s,'arcane')?1.4:1)
   h.cd[id]=spec.cd*(id==='q'?(has(s,'sprint')?0.5:1):(has(s,'arcane')?0.75:1))
   h.swing=0.18
-  if(s.rules===3) effect(s,'spell',p,id==='q'?0.55:id==='e'?0.85:1.1,spec.color,
+  if(s.rules>=3) effect(s,'spell',p,id==='q'?0.55:id==='e'?0.85:1.1,spec.color,
     {id,icon:spec.icon,radius:spec.radius,x2:start.x,y2:start.y})
   if(h.id==='hero'&&id==='q') {
     h.x=p.x;h.y=p.y
+    if(h.path) h.path.length=0
     // Keep older mid-battle replays exact. New dashes retain longer revival protection.
     h.goal=null;h.invuln=s.rules===1?0.95:Math.max(h.invuln,0.95)
     h.face=(Number.isFinite(x)?clamp(x,0,7):start.x+h.face*2)<start.x?-1:1
-    if(s.rules!==3) beam(s,'dash',start,h,'#fff198')
-  } else if(id!=='e'&&s.rules===3) h.face=p.x<h.x?-1:1
+    if(s.rules<3) beam(s,'dash',start,h,'#fff198')
+  } else if(id!=='e'&&s.rules>=3) h.face=p.x<h.x?-1:1
   if(spec.length) {
     const vx=p.x-start.x,vy=p.y-start.y
     for(const m of s.mobs) {
@@ -323,8 +417,10 @@ function cast(s,id,x,y) {
       }
     }
   } else {
+    if(spec.selfHeal) heal(s,h,spec.selfHeal)
+    if(spec.invuln) h.invuln=Math.max(h.invuln,spec.invuln)
     if(spec.heal) for(const u of [h,...s.towers]) if(dist(p,u)<=spec.radius) heal(s,u,spec.heal)
-    blast(s,p,spec.radius,spec.damage*boost,spec.stun||0,spec.slow||0,spec.color,s.rules!==3)
+    blast(s,p,spec.radius,spec.damage*boost,spec.stun||0,spec.slow||0,spec.color,s.rules<3)
   }
   sweep(s)
   return ''
@@ -337,6 +433,7 @@ function hurt(s,u,amount) {
     u.rest=3.5
     if(!alive(u)) {
       u.deaths++;u.respawn=8;u.goal=null
+      if(u.path) u.path.length=0
       text(s,u,'8 秒后归队','#ffb28e')
     }
   } else if (!alive(u)) ring(s,u,0.75,'#ff7757')
@@ -345,6 +442,14 @@ function heal(s,u,amount) {
   if(!alive(u)||u.hp>=u.maxHp) return
   u.hp=Math.min(u.maxHp,u.hp+amount)
   effect(s,'hit',u,0.28,organicColor)
+}
+function slide(s,h,end) {
+  const t=freeFraction(s,h,end)
+  if(t===1) {h.x=end.x;h.y=end.y;return}
+  h.x+=(end.x-h.x)*t;h.y+=(end.y-h.y)*t
+  // Use the remaining input parallel to the wall.
+  if(freeFraction(s,h,{x:end.x,y:h.y})===1) h.x=end.x
+  if(freeFraction(s,h,{x:h.x,y:end.y})===1) h.y=end.y
 }
 function heroTick(s,input,dt) {
   const h=s.hero
@@ -365,21 +470,31 @@ function heroTick(s,input,dt) {
   let dx=input.dx||0,dy=input.dy||0
   const stride=2.85*dt*(has(s,'sprint')?1.25:1)
   let d=Math.hypot(dx,dy)
-  if(d>0) h.goal=null
-  else if(h.goal) {
-    dx=h.goal.x-h.x;dy=h.goal.y-h.y;d=Math.hypot(dx,dy)
-    if(d<=stride) h.goal=null
+  let arrival
+  if(d>0) {
+    h.goal=null
+    if(h.path) h.path.length=0
+  } else if(h.goal) {
+    const p=h.path?.[0]||h.goal
+    dx=p.x-h.x;dy=p.y-h.y;d=Math.hypot(dx,dy)
+    if(d<=stride) {
+      if(s.rules>=4) arrival=p
+      if(h.path?.length) h.path.shift()
+      else h.goal=null
+    }
   }
   if(d>0) {
     const step=Math.min(d,stride)
-    h.x=clamp(h.x+step*dx/d,0.18,6.82);h.y=clamp(h.y+step*dy/d,0.2,4.8)
+    const end=arrival||{x:clamp(h.x+step*dx/d,0.18,6.82),y:clamp(h.y+step*dy/d,0.2,4.8)}
+    if(s.rules>=4&&!h.goal&&!arrival) slide(s,h,end)
+    else {h.x=end.x;h.y=end.y}
     if(Math.abs(dx)>0.01) h.face=dx<0?-1:1
   }
   if(h.attack>0) return
   const spec=heroes[h.id]
   let closest=Infinity,target=null
   for(const m of s.mobs) {
-    if(!alive(m)) continue
+    if(!alive(m)||spec.melee&&isFlying(m.type)) continue
     const distance=dist(h,m)
     if(distance>spec.range) continue
     if(m.uid===s.focus) {target=m;break}
@@ -387,9 +502,20 @@ function heroTick(s,input,dt) {
   }
   if(!target) return
   h.face=target.x<h.x?-1:1;h.swing=0.18;h.attack=spec.period/(has(s,'haste')?1.35:1)
+  const power=(spec.damage+(h.level-1)*1.2)*(has(s,'sprint')?1.3:1)
+  if(spec.melee) {
+    effect(s,'slash',h,0.22,spec.color,{hero:h.id,x2:target.x,y2:target.y,radius:spec.range})
+    damage(s,target,power,true)
+    if(spec.cleave) for(const m of s.mobs) {
+      if(m===target||!alive(m)||isFlying(m.type)||dist(h,m)>spec.range) continue
+      if((m.x-h.x)*(target.x-h.x)+(m.y-h.y)*(target.y-h.y)<0) continue
+      damage(s,m,power*spec.cleave,true)
+    }
+    return
+  }
   beam(s,'shot',h,target,spec.color)
   if(h.id==='luna') target.slow=Math.max(target.slow,1)
-  damage(s,target,(spec.damage+(h.level-1)*1.2)*(has(s,'sprint')?1.3:1),h.id!=='luna')
+  damage(s,target,power,h.id!=='luna')
 }
 
 function operate(s,t,dt) {
@@ -426,7 +552,7 @@ function operate(s,t,dt) {
       if(dist(t,m)>radius) continue
     } else {
       if(m.row!==t.row||m.x<t.x-0.15||m.x-t.x>radius) continue
-      if(t.type==='guard'&&m.type==='bat') continue
+      if(t.type==='guard'&&isFlying(m.type)) continue
     }
     if(m.uid===s.focus) {target=m;break}
     if(!target||m.x<target.x) target=m
@@ -476,7 +602,13 @@ function special(s,m,dt) {
     m.special=Math.min(m.special,1)
   }
   if(m.special>0) return
-  if(m.type==='shaman') {
+  if(m.type==='sprout') {
+    m.special=4
+    if(m.hp<m.maxHp) {
+      heal(s,m,Math.round(m.maxHp*0.06))
+      ring(s,m,0.48,organicColor)
+    }
+  } else if(m.type==='shaman') {
     m.special=6
     ring(s,m,1.5,organicColor)
     for(const ally of s.mobs) {
@@ -500,9 +632,9 @@ function approach(s,m,dt) {
   m.attack=dec(m.attack,dt)
   m.stun=dec(m.stun,dt);m.slow=dec(m.slow,dt)
   if(m.stun>0) return
-  if(m.boss||m.type==='shaman') special(s,m,dt)
+  if(m.boss||m.type==='shaman'||m.type==='sprout') special(s,m,dt)
   const spec=enemies[m.type]
-  if(m.type!=='bat') {
+  if(!isFlying(m.type)) {
     let block=null
     for(const a of s.towers) {
       if(!alive(a)||m.row!==a.row||m.x-a.x>0.67||m.x-a.x< -0.12) continue
@@ -543,12 +675,12 @@ function sweep(s) {
     s.fx=s.fx.filter(f=>f.kind!=='warn'||present(f))
   }
   if(s.hp<=0) s.status='lose'
-  else if(s.cursor===catalogue.get(s.levelId).spawns.length&&!s.mobs.length) s.status='win'
+  else if(s.cursor===battle(s).spawns.length&&!s.mobs.length) s.status='win'
 }
 
 export function step(s,input={},dt=1/30) {
   if(s.status!=='play'||!Number.isFinite(dt)||dt<=0) return
-  const {level,spawns}=catalogue.get(s.levelId)
+  const {level,spawns}=battle(s)
   const previous=s.time
   // Snap accrued sub-frame floating error at absolute second boundaries.
   s.time+=dt
