@@ -31,13 +31,24 @@ const mask=()=>!modal.hidden
 const soundLabel=()=>profile.audio?'声音 · 开':'声音 · 关'
 function resize(){$('game').style.transform='translate(-50%,-50%) scale('+Math.min(innerWidth/1440,innerHeight/900)+')'}
 resize();window.addEventListener('resize',resize)
+const tracks=['valley','orchard','forest','tide']
+const themes=['铃谷守卫战','风车与麦穗','月灯微光','乘风出港']
+let chapterMusic=0,interacted=false
 music.volume=.28
+function playTheme(chapter){
+ if(chapterMusic===chapter)return
+ chapterMusic=chapter
+ music.pause()
+ music.volume=0
+ music.src='./assets/'+tracks[chapter]+'.mp3'
+ if(interacted)audio()
+}
 function audio(){
- if(!profile.audio||document.hidden){music.pause();return}
+ if(!interacted||!profile.audio||document.hidden){music.pause();return}
  if(music.paused)music.play().catch(()=>{})
  try{ctx??=new AudioContext();if(ctx.state==='suspended')ctx.resume()}catch{}
 }
-// Short non-musical feedback. Music lives in assets/valley.mp3.
+// Keep UI feedback short so the map music stays in the foreground.
 function sound(frequency=400,duration=.06,volume=.04,type='sine',fall=.5){
  if(!profile.audio||!ctx||document.hidden)return
  const a=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime
@@ -68,6 +79,7 @@ function panel(body,back='',wide=false){
  modal.hidden=false;modal.scrollTop=0
 }
 function home(){
+ playTheme(0)
  screen='home';close();clearPick();s=null;page.hidden=false;battle.hidden=true
  const r=profile.run
  html(page,`<div class="brand"><h1>铃谷守卫战</h1><span>✦ BELLVALE ✦</span></div>
@@ -77,11 +89,12 @@ function home(){
  <div class="actions">${btn('sound',soundLabel(),'chip')+btn('archive',saveOK?'本地存档':'存档异常','chip')}</div></div>`)
 }
 function map(){
+ playTheme(0)
  screen='map';close();s=null;battle.hidden=true;page.hidden=false
  html(page,`<section class="shade"><div><h2 class="screenTitle">选择关卡</h2><div class="chapters">${chapters.map((name,i)=>
  `<div class="chapter"><div class="paint" style="background-image:url(assets/field${i+1}.webp)">${icon(foes[i],202)}<b>第${'一二三'[i]}章</b></div><h3>${name}</h3><div class="chapterNote">${chapterNotes[i]}</div>${[i*3,i*3+1,i*3+2].map(j=>{
- const unlocked=canEnter(profile,j)
- return '<button data-code="brief:'+j+'" class="level '+(unlocked?'blue':'btn')+'" '+(unlocked?'':'disabled')+'><span>'+levels[j].id+'　'+levels[j].name+(profile.seals[j]?" ✦":"")+'</span>'+(unlocked?stars(profile.stars[j]):'<small>待解锁</small>')+'</button>'
+ const unlocked=canEnter(profile,j),level=levels[j]
+ return '<button data-code="brief:'+j+'" class="level '+(unlocked?'blue':'btn')+'" '+(unlocked?'':'disabled')+'><span>'+level.id+'　'+level.name+(profile.seals[j]?" ✦":"")+'</span><small class="waveCount">'+level.waves.length+' 波</small>'+(unlocked?stars(profile.stars[j]):'<small>待解锁</small>')+'</button>'
  }).join('')}</div>`).join('')}</div>
  <div class="actions chapterActions">${btn('home','‹　主菜单')}<span class="chip">★　${profile.stars.reduce((a,b)=>a+b)} / ${total*3}　　 挑战印记　${profile.seals.filter(Boolean).length} / ${total}　　 伤害 +${rank()*2}%</span>${profile.run?btn('resume','继续守卫','gold'):btn('book','战斗图鉴','blue')}</div></div></section>`)
 }
@@ -102,10 +115,11 @@ function brief(i){
  if(!canEnter(profile,i))return
  if(s?.status==='win')map()
  const m=levels[i],types=[...new Set(m.waves.flatMap(w=>w.spawns.map(a=>a.type)))]
+ playTheme(m.chapter)
  const run=profile.run
  const initial=types.find(k=>enemies[k].boss)||types.find(isFlying)||types.at(-1)
  panel(`<div class="scout">
- <div class="eyebrow">${chapters[m.chapter-1]}　/　${m.id}　·　10 波　约 10 分钟</div>
+ <div class="eyebrow">${chapters[m.chapter-1]}　/　${m.id}　·　${m.waves.length} 波　约 ${m.waves.length} 分钟</div>
  <h2>${m.name}</h2><p>${m.story}</p>
  <div class="route">${terrainMap(m)}
  <div class="report"><div class="danger"><b>难度　${m.difficulty} / ${total}</b><div>${levels.map((_,j)=>'<i class="'+(j<=i?'on':'')+'"></i>').join('')}</div></div>
@@ -120,6 +134,7 @@ function brief(i){
 function prepare(i,melee=false){
  if(!canEnter(profile,i))return
  if(s&&s.status!=='play')map()
+ playTheme(levels[i].chapter)
  draft=draftTeam(i,profile.team,melee)
  renderTeam()
 }
@@ -147,11 +162,11 @@ function heroBook(id){
 }
 function help(){
  panel(`<div class="eyebrow">守铃人的第一课</div><h2>如何守住铃谷</h2><div class="help">
- <div><b>01　先建立防线</b>五位英雄任选一位，十二张兵牌最多带六张。点兵牌${touch?'':'或按 1–6'}，再点空地部署。再点同一张牌取消。开局试试左侧磨坊，中路第二列放弓手。右侧会提前 7 秒提示来敌。</div>
+ <div><b>01　先建立防线</b>每张地图都能从首关开始。任选一位英雄和至多六张兵牌。点兵牌${touch?'':'或按 1–6'}，再点空地部署。再点同一张牌取消。开局试试左侧磨坊，中路第二列放弓手。右侧会提前 7 秒提示来敌。</div>
  <div><b>02　你也是一名战士</b>${touch?'点空地移动，点敌人让全军优先集火。':'WASD 或右键地面移动，右键敌人让全军优先集火。'}点地会绕开障碍。近战英雄的普攻只打地面，技能能对空。阵亡 8 秒后归队。</div>
  <div><b>03　把技能留给危险时刻</b>${touch?'第一、三招要点目标，第二招在身边生效。':'Q 和 R 瞄准指针，E 在身边生效。'}全队击杀帮英雄升级，1、2、4 级依次解锁三招。点英雄头像可试招。</div>
- <div><b>04　管理你的金币</b>每秒自然获得 2 金。点守军升级或出售，最高三阶，每阶都有新外观。${touch?'点「布阵」暂停。':'空格暂停布阵，Esc 打开菜单或取消选择。'}</div>
- <div><b>05　记住路上的标记</b>金色双倍赏金，橙色加速，紫雾缩短射程但不影响近战兵，蓝潮禁止部署。每局第 3、6、8 分钟可挑选祝福。</div>
+ <div><b>04　管理你的金币</b>${s?'每秒自然获得 '+(l.income??2)+' 金。':'每张地图的三关每秒分别获得 6、5、4 金。'}点守军升级或出售，最高三阶，每阶都有新外观。${touch?'点「布阵」暂停。':'空格暂停布阵，Esc 打开菜单或取消选择。'}</div>
+ <div><b>05　记住路上的标记</b>金色双倍赏金，橙色加速，紫雾缩短射程但不影响近战兵，蓝潮禁止部署。每局可选三次祝福，暂停时可查看时间。</div>
  <div><b>06　带着徽章出发</b>零漏怪三星，漏 1–3 只两星，其余胜利一星。每首次通关一关，全军永久伤害 +2%。局内等级每关重置。</div></div>
  <div class="actions">${btn('book','战斗图鉴','blue')+btn(s?'pause':'close','知道了','gold')}</div>`,s?'pause':'close',true)
 }
@@ -200,11 +215,12 @@ function start(i,resume=false){
   const team={hero:draft.hero,units:[...draft.units]}
   if(!validTeam(team))return
   profile.team=team
-  profile.run={i,rules:4,team,tick:0,log:[]}
+  profile.run={i,rules:5,team,tick:0,log:[]}
  }
  const r=profile.run
  if(!r)return
  const result=restore(profile);s=result.s;v=result.v;l=runLevel(r);spawnList=l.waves.flatMap(w=>w.spawns)
+ playTheme(l.chapter)
  skills=heroes[s.hero.id].skills;unlockedLevel=s.hero.level
  screen='battle';speed=1;tactical=false;promotion=null;clearPick();close();show('notice',false);save();page.hidden=true;battle.hidden=false
  hover={x:-2,y:-2};aim={x:5.5,y:2.5}
@@ -226,8 +242,8 @@ function togglePlanning(){
 }
 function pause(){
  if(!s||s.status!=='play')return
- save();panel(`<div class="eyebrow">${l.name}　·　${clock(s.time)}　·　第 ${s.wave} 波</div><h2>战斗暂停</h2>
- <p>已获祝福　${s.picked.map(k=>perks[k].name).join('、')||'暂无'}<br>挑战 · ${goalFor(battleIndex(),s.rules)}<br>${saveOK?'战局已保存':'存档不可用，请返回主菜单导出'}</p>
+ save();panel(`<div class="eyebrow">${l.name}　·　${clock(s.time)}　·　第 ${s.wave} / ${l.waves.length} 波</div><h2>战斗暂停</h2>
+ <p>♫　${themes[l.chapter]}<br>祝福时间　${(l.blessings||[180,360,480]).map(clock).join('　')}<br>已获祝福　${s.picked.map(k=>perks[k].name).join('、')||'暂无'}<br>挑战 · ${goalFor(battleIndex(),s.rules)}<br>${saveOK?'战局已保存':'存档不可用，请返回主菜单导出'}</p>
  <div class="actions">${btn('help','玩法')+btn('book','图鉴')+btn('sound',soundLabel())}</div>
  <div class="actions">${btn('home','回主菜单')+btn('restart','重新配队','brick')+btn('close',tactical?'继续布阵':'继续战斗','gold')}</div>`,'close')
 }
@@ -287,7 +303,7 @@ function forecast(w){
   if(chosen)hints.push(skills[chosen]?'点目标位置释放'+skills[chosen].name:units[chosen].name+' · '+units[chosen].desc)
   else if(l===levels[0]&&s.time<26&&s.unlocked.includes('mill')&&!s.towers.length)hints.push('点下方磨坊，再点最左一列的空地')
   else if(l===levels[0]&&s.time<26&&s.unlocked.includes('ranger')&&!s.towers.some(a=>a.type==='ranger'))hints.push('点弓手，再点中路第二列')
-  else if(s.wave===10&&s.cursor===spawnList.length)hints.push('最后一批已出动 · 剩余 '+s.mobs.length+' 名敌人')
+  else if(s.wave===l.waves.length&&s.cursor===spawnList.length)hints.push('最后一批已出动 · 剩余 '+s.mobs.length+' 名敌人')
   else hints.push(w.hint)
  }
  return hints.join('　｜　')
@@ -297,7 +313,7 @@ function refresh(){
  const set=(id,txt)=>{const a=$(id);if(a.textContent!==String(txt))a.textContent=txt}
  set('coins',s.coins);set('hp',s.hp+' / '+s.maxHp);set('clock',clock(s.time))
  set('level',h.respawn?'复活 '+Math.ceil(h.respawn)+'s':'Lv.'+h.level+'　'+Math.ceil(h.hp)+' / '+h.maxHp)
- set('wave',s.wave+' / 10　'+w.name)
+ set('wave',s.wave+' / '+l.waves.length+'　'+w.name)
  $('progress').style.width=Math.min(100,100*s.time/spawnList.at(-1).t)+'%'
  $('health').style.width=h.hp/h.maxHp*100+'%';$('xp').style.width=h.xp/h.nextXp*100+'%'
  if(h.level>unlockedLevel){
@@ -389,7 +405,7 @@ function action(code){
  case 'resume':return start(0,true)
  case 'pause':return pause()
  case 'restart':return action('prepare:'+battleIndex())
- case 'close':return close()
+ case 'close':if(!s)playTheme(0);return close()
  case 'book':return book()
  case 'forms':return formBook(id)
  case 'enemy':return book(id||'land')
@@ -431,7 +447,7 @@ document.addEventListener('click',e=>{
  if(!$('loading').hidden)return
  const b=e.target.closest('button[data-code]');if(!b||b.disabled||(mask()&&!modal.contains(b)))return
  if(b===heldCard){heldCard=null;return}
- b.blur();audio();sound();action(b.dataset.code)
+ b.blur();interacted=true;action(b.dataset.code);audio();sound()
 })
 $('import').onchange=async e=>{
  const file=e.target.files[0];if(!file)return
@@ -460,7 +476,7 @@ field.onpointermove=point;field.onpointerleave=()=>{dirty=true;hover={x:-2,y:-2}
 field.oncontextmenu=e=>e.preventDefault()
 field.onpointerdown=e=>{
  if(mask()||s?.status!=='play'||e.isPrimary===false)return
- point(e);audio()
+ point(e);interacted=true;audio()
  const col=Math.floor(hover.x),row=Math.floor(hover.y)
  if(e.button===2){
   if(chosen||pin){clearPick();return}
@@ -493,7 +509,7 @@ document.addEventListener('keydown',e=>{
  if(k!==' '&&k!=='escape'&&!/^[wasdqer1-8]$/.test(k))return
  e.preventDefault()
  if(e.repeat)return
- audio();keys.add(k)
+ interacted=true;audio();keys.add(k)
  if(k==='escape'){if(chosen||pin)clearPick();else pause()}
  else if(k===' ')togglePlanning()
  else if(['q','e','r'].includes(k))skill(k,true)
@@ -524,6 +540,7 @@ function tick(){
 }
 function frame(now){
  const delta=Math.min(.2,(now-lastFrame)/1000);lastFrame=now
+ if(!music.paused&&music.readyState>=3&&music.volume<.28)music.volume=Math.min(.28,music.volume+delta*.48)
  if(s?.status==='play'&&profile.run&&!mask()&&!document.hidden){
   if(!tactical){
    acc+=delta*speed
@@ -544,11 +561,15 @@ if(recovered)toast('战局记录损坏，已保留星级和挑战印记。',5200
 else if(!saveOK)toast('无法读取本地存档，请检查浏览器权限或导入备份。',5200)
 function openGalleryLink(){
  const link=window.location?.hash
- if(!['#melee','#forms','#team','#heroes','#map','#enemies'].includes(link)||screen!=='home')return
- // Treat the link as a shortcut. Refreshing during a later battle should show Resume.
+ if(!link||screen==='battle')return
+ const i=Math.max(0,next())
+ const routes={'#melee':'prepare:'+i+':melee','#map':'map','#heroes':'guide:bear','#enemies':'enemy:air','#team':'prepare:'+i,'#forms':'forms:ranger'}
+ const code=/^#[123]-1$/.test(link)?'brief:'+((Number(link[1])-1)*3):routes[link]
+ if(!code)return
+ // Refresh during a battle should offer Resume rather than reopening the shortcut.
  try{history.replaceState(null,'',location.href.split('#')[0])}
  catch{location.hash=''}
- action(({'#melee':'prepare:'+Math.max(0,next())+':melee','#map':'map','#heroes':'guide:bear','#enemies':'enemy:air','#team':'prepare:'+Math.max(0,next()),'#forms':'forms:ranger'})[link])
+ action(code)
 }
 window.addEventListener('hashchange',openGalleryLink)
 openGalleryLink()

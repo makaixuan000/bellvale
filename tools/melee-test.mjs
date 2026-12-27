@@ -43,7 +43,7 @@ for(const [i] of levels.entries()){
 // Isolate a single attack. Hold the hero and enemy attacks until after the hit.
 const tile={col:3,row:2}
 function encounter(id,tier=1){
- const s=create(levels[0],0,4,team)
+ const s=create(levels[0],0,5,team)
  s.hero.attack=1
  s.coins=1000
  assert.equal(act(s,{type:'build',id,...tile}),'')
@@ -69,7 +69,7 @@ function encounter(id,tier=1){
 const taken=m=>m.maxHp-m.hp
 const fogLevel=levels.find(l=>l.events.some(e=>e.kind==='fog'))
 const fog=fogLevel.events.find(e=>e.kind==='fog')
-const mist=create(fogLevel,0,4,team)
+const mist=create(fogLevel,0,5,team)
 mist.time=fog.at
 assert(attackRange(mist,{type:'ranger',row:fog.rows[0]})<units.ranger.range)
 for(const id of recruits){
@@ -93,11 +93,11 @@ for(const id of recruits){
   }
  }
  // Reload in the middle of an actual attack, including its effect and cooldown.
- const live=create(levels[0],0,4,team)
+ const live=create(levels[0],0,5,team)
  const order={type:'build',id,col:6,row:2}
- const run={i:0,rules:4,team,tick:0,log:[[0,order]]}
+ const run={i:0,rules:5,team,tick:0,log:[[0,order]]}
  assert.equal(act(live,order),'')
- while(run.tick<30*10&&!live.fx.some(f=>f.kind==='melee')){
+ while(run.tick<30*levels[0].waves[1].at&&!live.fx.some(f=>f.kind==='melee')){
   step(live)
   run.tick++
  }
@@ -156,13 +156,13 @@ for(const focusAir of [false,true]){
 // even if a different team has since been selected in the menu.
 const profile=fresh()
 profile.team={hero:'luna',units:['guard']}
-const run=profile.run={i:0,rules:4,team,tick:0,log:[]}
+const run=profile.run={i:0,rules:5,team,tick:0,log:[]}
 const deployed=new Set()
 let checked=false
 const result=testLevel(levels[0],'skilled',0,(tick,cmd,s)=>{
  run.log.push([tick,cmd])
  if(cmd.type==='build')deployed.add(cmd.id)
- if(checked||tick<360*30||!recruits.every(id=>deployed.has(id)))return
+ if(checked||s.wave<levels[0].waves.length-1||!recruits.every(id=>deployed.has(id)))return
  run.tick=tick
  const copy=parseSave(JSON.stringify(profile))
  assert.deepEqual(copy.run.team,team)

@@ -1,7 +1,8 @@
 // A DOM double, for offline module integration checks, not a browser screenshot test.
 import vm from 'node:vm'
 import assert from 'node:assert/strict'
-import {units} from '../src/sim.js'
+import {units,upgradeCost} from '../src/sim.js'
+import {levels} from '../src/levels.js'
 import {draftTeam} from '../src/team.js'
 import {forms} from '../src/art.js'
 export async function smoke(markup,checkpoint){
@@ -20,6 +21,12 @@ export async function smoke(markup,checkpoint){
   getBoundingClientRect:()=>({left:0,top:74,width:1440,height:664}),contains:()=>true
  })
  for(const m of markup.matchAll(/<\w+[^>]*? id="([^"]+)"([^>]*)>/g))nodes[m[1]]=el(m[1],m[2].includes('hidden'))
+ const bgm=nodes.bgm
+ Object.assign(bgm,{
+  src:markup.match(/<audio[^>]+src="([^"]+)"/)[1],paused:true,readyState:4,
+  play(){this.paused=false;return Promise.resolve()},
+  pause(){this.paused=true}
+ })
  const doc={hidden:false,getElementById:id=>nodes[id]??=el(id),querySelector:k=>nodes[k.slice(1)],querySelectorAll:()=>[],createElement:el,addEventListener:(n,f)=>on[n]=f}
  let render,now=0
  const context={document:doc,window:{addEventListener:(n,f)=>on[n]=f},innerWidth:1440,innerHeight:900,requestAnimationFrame:f=>render=f,
@@ -37,10 +44,19 @@ export async function smoke(markup,checkpoint){
  const pointer=(x,y,button=0)=>nodes.field.onpointerdown({clientX:x,clientY:y,button})
  const key=key=>on.keydown({key,preventDefault:noop})
  const run=n=>{while(n-->0)render(now+=100)}
- click('resume');key(' ');run(20)
+ const checkTrack=name=>{
+  assert(bgm.src.endsWith('/'+name+'.mp3'),bgm.src+' expected '+name)
+  assert.equal(bgm.paused,false)
+  assert(bgm.volume>0)
+ }
+ assert(bgm.paused)
+ click('sound');assert(bgm.paused)
+ click('sound');run(5);checkTrack('valley')
+ click('resume');run(5);checkTrack('orchard');key(' ');run(20)
  assert(nodes.modal.innerHTML.includes('守卫成功'))
- click('brief:1');click('close');run(4)
+ click('brief:1');click('close');run(4);checkTrack('valley')
  assert(nodes.modal.hidden&&nodes.battle.hidden&&!nodes.page.hidden)
+ assert.deepEqual([...nodes.page.innerHTML.matchAll(/class="waveCount">(\d+) 波/g)].map(m=>+m[1]),levels.map(l=>l.waves.length))
  click('brief:0');click('prepare:0');click('leader:luna')
  assert(nodes.modal.innerHTML.includes('星愈'))
  const recruits=['spear','hammer','fang','wing']
@@ -66,10 +82,11 @@ export async function smoke(markup,checkpoint){
  key('r');assert(nodes.notice.textContent.includes('4 级解锁'))
  click('card:mill');pointer(250,409)
  key(String(deck.indexOf('ranger')+1));pointer(400,409);run(1)
- assert.equal(+nodes.coins.textContent,125)
+ const money=levels[0].coins-units.mill.cost-units.ranger.cost
+ assert.equal(+nodes.coins.textContent,money)
  pointer(400,409)
  assert(nodes.pop.innerHTML.includes('data-icon="ranger2"'))
- click('upgrade');run(1);assert.equal(+nodes.coins.textContent,40)
+ click('upgrade');run(1);assert.equal(+nodes.coins.textContent,money-upgradeCost({type:'ranger',tier:1}))
  pointer(400,409)
  assert(nodes.pop.innerHTML.includes('data-icon="ranger3"'))
  pointer(400,409)
@@ -87,9 +104,10 @@ export async function smoke(markup,checkpoint){
  }
  click('book');click('enemy');click('pause')
  const prev=nodes.clock.textContent
- click('home');click('resume');run(4)
+ click('home');run(5);checkTrack('valley')
+ click('resume');run(5);checkTrack('orchard')
  assert.equal(nodes.clock.textContent,prev)
- key(' ');run(1750)
+ key(' ');run(levels[0].blessings[0]*10)
  assert(nodes.modal.innerHTML.includes('祝福'))
  click('perk:sight');run(1)
  assert(nodes.modal.hidden)
@@ -100,6 +118,28 @@ export async function smoke(markup,checkpoint){
   assert(nodes.pop.innerHTML.includes('data-icon="'+id+'2"'))
   click('upgrade');run(1);pointer(1150,409)
   assert(nodes.pop.innerHTML.includes('data-icon="'+id+'3"'))
-  run(90) // First wave reaches the upgraded unit and renders its attack.
+  run((levels[0].waves[0].spawns[0].t+3)*10)
  }
+ // The other chapters are selectable before finishing the orchard.
+ for(const [i,track] of [[3,'forest'],[6,'tide']]){
+  click('pause');click('home');click('map');run(5);checkTrack('valley')
+  click('brief:'+i)
+  await new Promise(resolve=>setImmediate(resolve))
+  run(5);checkTrack(track)
+  assert(nodes.modal.innerHTML.includes(levels[i].waves.length+' 波'))
+  click('prepare:'+i);run(5);checkTrack(track)
+  click('start:'+i);run(5);checkTrack(track)
+  assert(nodes.hud.innerHTML.includes(levels[i].name))
+  assert(nodes.wave.textContent.startsWith('1 / '+levels[i].waves.length))
+  const runSave=JSON.parse(db.get('bellvale.v1')).run
+  assert.equal(runSave.i,i)
+  assert.equal(runSave.rules,5)
+  click('pause');click('home');run(5);checkTrack('valley')
+  click('resume');run(5);checkTrack(track)
+ }
+ // Muting from the pause menu persists when returning to the title track.
+ click('pause');click('sound');click('home');run(5)
+ assert(bgm.paused&&bgm.src.endsWith('/valley.mp3'))
+ assert.equal(JSON.parse(db.get('bellvale.v1')).audio,false)
+ click('sound');run(5);checkTrack('valley')
 }

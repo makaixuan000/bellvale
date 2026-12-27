@@ -30,7 +30,7 @@ const recommended=[
 ]
 const frontLine=['spear','hammer','fang','wing']
 // Keep the four front-line choices. Support the frost challenge and late armor.
-const support=i=>i===3?'frost':i>=7?'ember':'ranger'
+const support=i=>i===3?'frost':i>=6?'ember':'ranger'
 export function draftTeam(i,team,melee=false){
  const ids=melee?['mill',support(i),...frontLine]:team?.units||recommended[i]
  return {i,hero:team?.hero||'hero',units:[...ids],detail:melee?'spear':ids.includes('ranger')?'ranger':ids[0],swap:'',tab:melee?'army':'heroes'}
@@ -116,7 +116,7 @@ export function previewMarkup(id,key,back){
 // A separate, short encounter. Use the combat code for both targeting and effects.
 // No replay log, progress, cooldowns or achievements are shared with the real run.
 export function playPreview(canvas,hero,id,reduced){
- const level=levels[0],s=create(level,0,4,{hero,units:['guard']})
+ const level=levels[0],s=create(level,0,5,{hero,units:['guard']})
  const h=s.hero
  h.x=id==='e'?3.35:1.85
  h.level=heroes[hero].skills[id].level

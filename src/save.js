@@ -1,16 +1,20 @@
 // Save only inputs. Resume deterministically with the same 30 Hz game simulation.
 // Never use imported text as HTML, JS code or arbitrary object paths.
-import {levels,legacyLevels} from './levels.js'
+import {levels,longLevels,legacyLevels} from './levels.js'
 import {create,act,step,validTeam} from './sim.js'
 const key='bellvale.v1'
 // Keep old replay indices untouched. Only the campaign map gains a middle stage.
 const originalSlots=[0,2,3,5,6,8]
-export const runIndex=r=>r.rules===4?r.i:originalSlots[r.i]
-export const runLevel=r=>(r.rules===4?levels:legacyLevels)[r.i]
+export const runIndex=r=>r.rules>=4?r.i:originalSlots[r.i]
+export const runLevel=r=>(r.rules===5?levels:r.rules===4?longLevels:legacyLevels)[r.i]
 export function fresh(){return {v:2,stars:levels.map(()=>0),seals:levels.map(()=>false),audio:true,run:null}}
 export const rankOf=p=>p.stars.filter(Boolean).length
-export const nextStage=p=>p.stars.findIndex(n=>!n)
-export const canEnter=(p,i)=>!!levels[i]&&(i===0||!!p.stars[i]||!!p.stars[i-1]||p.pass===i)
+// Continue a started chapter before offering an untouched map.
+export function nextStage(p){
+ const active=p.stars.findIndex((n,i)=>!n&&i%3!==0&&p.stars[i-1])
+ return active<0?p.stars.findIndex(n=>!n):active
+}
+export const canEnter=(p,i)=>!!levels[i]&&(i%3===0||!!p.stars[i]||!!p.stars[i-1]||p.pass===i)
 const between=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b
 const fields={
  keys:['dx','dy'],build:['id','row','col'],upgrade:['row','col'],sell:['row','col'],
@@ -33,11 +37,11 @@ function validateRun(p){
 export function restore(p){
  const r=p.run
  const rank=rankOf(p)
- if(!r||!between(r.i,0,r.rules===4?levels.length-1:Math.min(originalSlots.length-1,rank))||
-    (r.rules===4&&!canEnter(p,r.i))||!between(r.tick,0,36000)||!Array.isArray(r.log)||r.log.length>65000)throw Error('invalid run')
+ if(!r||!between(r.i,0,r.rules>=4?levels.length-1:Math.min(originalSlots.length-1,rank))||
+    (r.rules>=4&&!canEnter(p,r.i))||!between(r.tick,0,36000)||!Array.isArray(r.log)||r.log.length>65000)throw Error('invalid run')
  // The recorded roster belongs to the run. Changing a preferred team later
  // must never change an in-progress replay or the original fixed decks.
- const expectedFields=r.rules===4||r.rules===3?5:r.rules===2?4:!Object.hasOwn(r,'rules')?3:0
+ const expectedFields=[3,4,5].includes(r.rules)?5:r.rules===2?4:!Object.hasOwn(r,'rules')?3:0
  if(!expectedFields||Object.keys(r).length!==expectedFields||(r.rules>=3&&!validTeam(r.team))||(r.rules===3&&!['hero','luna','flame'].includes(r.team.hero)))throw Error('invalid rules')
  const cached=prepared.get(r)
  if(cached){
@@ -74,18 +78,18 @@ function decode(raw){
  const old=p.v===1,count=old?originalSlots.length:levels.length
  if(!Array.isArray(p.stars)||p.stars.length!==count||p.stars.some(a=>!between(a,0,3)))throw Error('stars')
  if(!Array.isArray(p.seals)||p.seals.length!==count||p.seals.some((a,i)=>typeof a!=='boolean'||(a&&!p.stars[i])))throw Error('seals')
- // A migrated campaign can have empty middle slots, but never skipped chapter gates.
+ // Maps unlock independently. Legacy campaigns can have an empty middle slot.
  const profile={...fresh(),audio:p.audio,run:p.run}
  for(let i=0;i<count;i++){
   const j=old?originalSlots[i]:i
-  if(p.stars[i]&&j&&!profile.stars[j-1]&&!(j%3===2&&profile.stars[j-2]))throw Error('progress')
+  if(p.stars[i]&&(old?i>0&&!p.stars[i-1]:j%3!==0&&!profile.stars[j-1]&&!(j%3===2&&profile.stars[j-2])))throw Error('progress')
   profile.stars[j]=p.stars[i];profile.seals[j]=p.seals[i]
  }
  // Retain access to a boss the player had already unlocked under the six-stage map.
  const pass=old?originalSlots[rankOf(profile)]:p.pass
  if(!old&&pass!==undefined&&(![2,5,8].includes(pass)||!profile.stars[pass-2]))throw Error('pass')
  if([2,5,8].includes(pass))profile.pass=pass
- if(old&&p.run?.rules===4)throw Error('invalid run version')
+ if(old&&p.run?.rules>=4)throw Error('invalid run version')
  if(Object.hasOwn(p,'team')){
   if(!validTeam(p.team))throw Error('invalid team')
   profile.team=p.team
@@ -124,7 +128,7 @@ export const goals=[
  '守住全部五路，城防未受损',
  '零漏怪，且 Q、E、R 各用至少五次'
 ]
-export function goalFor(i,rules=4){
+export function goalFor(i,rules=5){
  return i===6&&rules<3?'七种常驻守军各部署至少一次':goals[i]
 }
 export function achieved(i,s,log){

@@ -311,7 +311,8 @@ function reinforce(original, changes, extras) {
   return stage({...original,...changes,waves});
 }
 
-export const levels = [
+// Rules 4. Keep these ten-wave maps intact for recorded battles.
+export const longLevels = [
   reinforce(legacyLevels[0],{
     difficulty:1, terrain:'风车旁的树桩和岩石留出中路。丰收铃响时赏金翻倍。',
     blocked:[[4,0],[5,3]], rocks:[[5,3]],
@@ -553,4 +554,126 @@ export const levels = [
     10:{hint:'中路退潮后集火铁钳海盗，最后留一招打顺风海鸥。',
         packs:[turtle(2,'15',3),owl(10,'15',3),gull(23,'24422442',1.35)]}
   })
+];
+
+// Rules 5. Every chapter has a five-, six- and seven-wave stage. Pick encounters by their
+// original wave numbers, then retime them and add formations by NEW wave number.
+const pacing=[
+  {income:6,blessings:[60,120,180]},
+  {income:5,blessings:[60,150,240]},
+  {income:4,blessings:[90,180,300]}
+];
+function campaign(index,keep,events,extras={}) {
+  const map=longLevels[index];
+  const waves=keep.map(n=>map.waves[n-1]);
+  return reinforce({...map,waves},{...pacing[waves.length-5],events},extras);
+}
+
+export const levels = [
+  // Windmill hill. Teach ground interception before combining two tailwinds.
+  campaign(0,[1,3,4,8,10],[
+    event(64,106,'bounty','12345','丰收铃'),
+    event(136,166,'bounty','15','果篮悬赏'),
+    event(191,225,'haste','3','风车加速'),
+    event(248,264,'haste','24','双路疾风')
+  ],{
+    3:{packs:[rat(32,'24',3)]}
+  }),
+  campaign(1,[1,2,3,5,7,10],[
+    event(64,105,'bounty','3','花粉悬赏'),
+    event(128,158,'haste','12','北风穿林'),
+    event(161,186,'bounty','345','采蜜悬赏'),
+    event(188,220,'haste','45','南坡顺风'),
+    event(255,283,'haste','24','蜂群借风'),
+    event(313,342,'haste','3','风过花心')
+  ],{
+    2:{packs:[hare(37,'24',3)]},
+    3:{packs:[pig(7,'12',3),wasp(24,'12',3)]},
+    4:{packs:[pig(6,'45',2),wasp(14,'5445',2)]},
+    5:{packs:[hare(16,'42',4)]},
+    6:{packs:[pig(10,'1533',3)]}
+  }),
+  campaign(2,[1,2,5,6,7,8,10],[
+    event(34,72,'bounty','12345','蜂蜜节'),
+    event(83,108,'haste','15','果车下坡'),
+    event(125,169,'bounty','234','蜂蜡悬赏'),
+    event(184,215,'haste','15','林道下坡'),
+    event(243,282,'bounty','12345','蜜桶补给'),
+    event(310,341,'haste','24','公爵号角'),
+    event(371,404,'haste','15','边队突围')
+  ],{
+    2:{hint:'石甲虫走中路。战锤兵和炎术师能无视护甲。',packs:[rat(16,'24',4)]},
+    3:{packs:[wasp(18,'42',3)]},
+    6:{packs:[pig(35,'33',3)]}
+  }),
+  // Lantern trail. Introduce the bat in the central lane, then cover the owls.
+  campaign(3,[1,2,3,8,10],[
+    event(62,103,'fog','3','萤灯熄灭'),
+    event(125,146,'fog','12','北侧起雾'),
+    event(146,178,'bounty','12345','林外悬赏'),
+    event(187,225,'fog','234','浓雾合拢'),
+    event(248,287,'fog','135','间隔雾带')
+  ],{
+    2:{packs:[bat(33,'24',3)]},
+    3:{packs:[owl(23,'12',4)]},
+    4:{packs:[stone(17,'24',3)]},
+    5:{packs:[owl(17,'135',2)]}
+  }),
+  campaign(4,[1,2,4,6,9,10],[
+    event(49,85,'fog','3','古树吐雾'),
+    event(88,113,'bounty','24','树脂悬赏'),
+    event(123,165,'fog','23','雾过石阶'),
+    event(181,226,'fog','45','南廊雾浓'),
+    event(246,286,'fog','234','雾锁回廊'),
+    event(303,347,'fog','15','树冠合拢')
+  ],{
+    2:{packs:[bat(27,'24',3)]},
+    3:{packs:[sprout(21,'23',4)]},
+    4:{packs:[wasp(21,'45',4)]},
+    5:{packs:[sprout(21,'24',4)]},
+    6:{packs:[hare(24,'333',3)]}
+  }),
+  campaign(5,[1,2,4,6,7,9,10],[
+    event(42,82,'fog','24','庭院薄雾'),
+    event(93,116,'bounty','15','绿焰悬赏'),
+    event(129,168,'fog','15','双翼雾幕'),
+    event(188,215,'bounty','45','花圃悬赏'),
+    event(224,263,'fog','123','北庭迷雾'),
+    event(265,290,'fog','345','南庭迷雾'),
+    event(305,346,'bounty','234','满月赐礼'),
+    event(355,380,'fog','24','月蛾帷幕'),
+    event(381,408,'haste','15','乘风归巢')
+  ]),
+  // Rising water forbids deployment, not movement. Provide windows to rebuild.
+  campaign(6,[1,2,4,8,10],[
+    event(51,88,'flood','3','栈桥涨潮'),
+    event(126,164,'flood','24','内湾涨潮'),
+    event(165,185,'bounty','135','渡船悬赏'),
+    event(188,216,'haste','24','急流'),
+    event(238,276,'flood','15','封港大潮')
+  ],{
+    2:{hint:'中路攻城羊会带着海鸥上岸，提前部署对空守军。'},
+    4:{packs:[sprout(13,'24',4)]},
+    5:{packs:[gull(21,'15',3)]}
+  }),
+  campaign(7,[1,2,3,6,9,10],[
+    event(40,83,'flood','3','潮过浅滩'),
+    event(88,115,'bounty','24','捞取沉银'),
+    event(132,171,'flood','12','北礁没顶'),
+    event(179,224,'flood','45','南礁没顶'),
+    event(244,285,'fog','135','海雾侵岸'),
+    event(289,323,'flood','135','白浪封航'),
+    event(325,352,'haste','24','最后一阵风')
+  ]),
+  campaign(8,[1,2,3,4,7,9,10],[
+    event(26,63,'bounty','24','打捞悬赏'),
+    event(78,136,'fog','15','两翼海雾'),
+    event(139,172,'flood','15','回头潮'),
+    event(198,234,'haste','234','鼓风'),
+    event(238,277,'flood','24','内港涨潮'),
+    event(281,302,'bounty','12345','全港悬赏'),
+    event(305,338,'fog','135','桅灯熄灭'),
+    event(342,379,'flood','135','三路封港'),
+    event(381,412,'haste','24','海盗冲锋')
+  ])
 ];

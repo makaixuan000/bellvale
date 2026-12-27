@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import {readFileSync,statSync} from 'node:fs'
+import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {levels} from '../src/levels.js'
-import {enemies,units,act,step,create} from '../src/sim.js'
+import {enemies,units,act,step,create,spawn} from '../src/sim.js'
 import {restore,fresh,parseSave,achieved} from '../src/save.js'
-import {testLevel,recommendedTeam} from './balance.mjs'
+import {testLevel,recommendedTeam,duration,onTime} from './balance.mjs'
 import {bundle} from './build.mjs'
 import {smoke} from './smoke.mjs'
 import './save-test.mjs'
@@ -24,50 +24,91 @@ for(const file of ['cover','field1','field2','field3','allies','foes','items',..
   assert.equal((img.readUIntLE(24,3)+1)*rows,(img.readUIntLE(27,3)+1)*columns)
  }
 }
-assert(statSync('assets/valley.mp3').size>800000)
+const music=[]
+for(const name of ['valley','orchard','forest','tide']){
+ const bytes=readFileSync('assets/'+name+'.mp3')
+ if(name==='valley')assert(bytes.length>800000)
+ // Skip ID3v2 metadata and check the sync word on the first audio frame.
+ const offset=bytes.toString('ascii',0,3)==='ID3'?10+bytes.subarray(6,10).reduce((n,b)=>128*n+b,0):0
+ assert(bytes.length>offset+4&&(bytes.readUInt16BE(offset)&0xffe0)===0xffe0,name+' MP3')
+ assert(!music.some(track=>track.equals(bytes)),name+' duplicates another track')
+ music.push(bytes)
+}
 assert.deepEqual(levels.map(l=>l.id),['1-1','1-2','1-3','2-1','2-2','2-3','3-1','3-2','3-3'])
-let count=0,checkpoint,lastCount=0
+assert.deepEqual(levels.map(l=>l.waves.length),[5,6,7,5,6,7,5,6,7])
+let count=0,checkpoint,lastRate=0,lastHealth=0
 for(const [i,l] of levels.entries()){
- assert.equal(l.waves.length,10)
+ const minutes=l.waves.length,end=duration(l)
+ assert.equal(end,minutes*60)
+ assert(Number.isInteger(l.income)&&l.income>0)
+ assert.equal(l.blessings.length,3)
+ assert(l.blessings.every((t,j)=>t>(l.blessings[j-1]??0)&&t<end))
  assert.equal(l.difficulty,i+1)
  assert.equal(l.chapter,1+Math.floor(i/3))
  assert(l.terrain&&l.rocks.length&&l.rocks.every(([c,r])=>l.blocked.some(([x,y])=>c===x&&r===y)))
  assert.equal(new Set(l.blocked.map(pair=>pair.join())).size,l.blocked.length)
+ const income=create(l,0,5,recommendedTeam(i))
+ for(let tick=0;tick<30;tick++)step(income)
+ assert.equal(income.coins,l.coins+l.income)
+ const probe=create(l,0,5,recommendedTeam(i))
  const spawns=l.waves.flatMap((w,j)=>{
   assert.equal(w.at,j*60)
   assert(w.spawns.length&&w.hint&&w.name)
   for(const [k,x] of w.spawns.entries()){
    assert(Object.hasOwn(enemies,x.type)&&Number.isInteger(x.row)&&x.row>=0&&x.row<5)
    assert(x.t>=w.at&&x.t<w.at+60&&(!k||x.t>=w.spawns[k-1].t))
+   spawn(probe,x.type,x.row,j+1)
   }
   return w.spawns
  })
- assert(spawns.length>lastCount)
- lastCount=spawns.length
+ // Measure the scheduled enemies at base rank, excluding summons and healing.
+ const rate=spawns.length/minutes,health=probe.mobs.reduce((sum,m)=>sum+m.maxHp,0)/minutes
+ assert(rate>lastRate,l.id+' enemies per minute')
+ assert(health>lastHealth,l.id+' enemy HP per minute')
+ lastRate=rate
+ lastHealth=health
  count+=spawns.length
- assert(Math.abs(spawns.at(-1).t-570)<6)
- assert.equal(spawns.filter(x=>enemies[x.type].boss).length,Number(i%3===2))
- for(const e of l.events)assert(e.at<e.end&&['flood','fog','haste','bounty'].includes(e.kind)&&e.rows.every(n=>Number.isInteger(n)&&n>=0&&n<5))
+ const final=l.waves.at(-1),bossStage=i%3===2
+ assert(spawns.at(-1).t>=final.at+20)
+ const bosses=spawns.filter(x=>enemies[x.type].boss)
+ assert.equal(bosses.length,Number(bossStage))
+ if(bossStage){
+  assert.equal(bosses[0].type,['badger','moth','crab'][l.chapter-1])
+  assert.equal(bosses[0].t,final.at)
+ }
+ assert(l.events.length)
+ for(const e of l.events){
+  assert(e.at>=0&&e.at<e.end&&e.end<=end&&e.at<spawns.at(-1).t,l.id+' '+e.label)
+  assert(['flood','fog','haste','bounty'].includes(e.kind)&&e.label)
+  assert(e.rows.length&&e.rows.every(n=>Number.isInteger(n)&&n>=0&&n<5))
+ }
  for(const [c,r] of l.blocked)assert(c>=0&&c<7&&r>=0&&r<5)
 
- // Play the level's actual recommended deck. The bear tanks the queen.
+ // Play recommended cards. The bear tanks the queen for the no-deaths seal.
  const team=recommendedTeam(i)
- if(i===5)team.hero='bear'
+ if(bossStage&&l.chapter===2)team.hero='bear'
  const log=[]
  const skilled=testLevel(l,'skilled',i,(t,c)=>log.push([t,c]),team)
- assert.equal(skilled.status,'win');assert(skilled.sec>=540&&skilled.sec<=660)
+ assert.equal(skilled.status,'win',l.id)
+ assert(onTime(l,skilled),l.id+' '+skilled.time)
+ // A fresh player who started here only has this chapter's preceding badges.
+ if(l.chapter>1)assert.equal(testLevel(l,'skilled',i%3).status,'win',l.id+' standalone')
+ assert.deepEqual(log.filter(([,c])=>c.type==='perk').map(([t])=>t/30),l.blessings)
+ assert(skilled.moves.upgrade>0,l.id+' no promotions')
  assert.equal(testLevel(l,'idle',i).status,'lose')
  const casual=testLevel(l,'casual',i)
  // Compare a real, uninterrupted playthrough to three serialized mid-run restores.
- const p=fresh(),a=create(l,i,4,team)
+ const p=fresh(),a=create(l,i,5,team)
  p.stars=p.stars.map((_,j)=>j<i?3:0)
- p.run={i,rules:4,team,tick:0,log:[]}
+ p.run={i,rules:5,team,tick:0,log:[]}
+ const checkpoints=new Set([l.blessings[0]*30,l.blessings[1]*30+1,final.at*30])
  let j=0
- for(let t=0;t<27000&&['play','choice'].includes(a.status);t++){
-  if([5400,11629,16325].includes(t)){
+ for(let t=0;t<skilled.ticks;t++){
+  if(checkpoints.delete(t)){
    const copy=parseSave(JSON.stringify(p))
    assert.deepEqual(restore(copy).s,a)
-   if(i%3===2&&t===16325)assert(a.mobs.some(m=>m.boss))
+   if(t===l.blessings[0]*30)assert.equal(a.status,'choice')
+   if(bossStage&&t===final.at*30)assert(a.mobs.some(m=>m.boss))
   }
   while(j<log.length&&log[j][0]===t){
    assert.equal(act(a,log[j][1]),'')
@@ -75,6 +116,8 @@ for(const [i,l] of levels.entries()){
   }
   step(a,{},1/30);p.run.tick++
  }
+ assert.equal(checkpoints.size,0)
+ assert.equal(j,log.length)
  assert.equal(a.status,'win')
  if(i===0){
   const tick=p.run.tick-30
@@ -82,9 +125,25 @@ for(const [i,l] of levels.entries()){
  }
  assert.equal(a.kills,skilled.kills)
  assert(achieved(i,a,log),"seal "+l.id)
- console.log(l.id,'active',skilled.time,'casual',casual.status,casual.time,'idle loss, replay OK')
+ assert(!achieved(i,{...a,status:'lose'},log))
+ if(i===1)assert(a.towers.filter(t=>t.tier===3).length>=2)
+ if(i===7)assert(!achieved(i,{...a,leaks:1},log))
+ console.log(l.id,rate.toFixed(1)+' mobs/min',Math.round(health)+' HP/min','active',skilled.time,'casual',casual.status,casual.time,'idle loss, replay OK')
 }
-const s=create(levels[0],0,4,recommendedTeam(0)),build={type:'build',id:'ranger',col:1,row:2}
+// Late archers do not count toward the three-minute deadline.
+const archers=Array.from({length:5},(_,row)=>[180*30-1,{type:'build',id:'ranger',row}])
+assert(achieved(0,{status:'win'},archers))
+archers[4][0]++
+assert(!achieved(0,{status:'win'},archers))
+// Both short and long campaigns require five casts per skill without a leak.
+const casts=Array.from({length:5},(_,t)=>['q','e','r'].map(id=>[t,{type:'skill',id}])).flat()
+for(const rules of [4,5]){
+ const finale={status:'win',rules,leaks:0}
+ assert(achieved(8,finale,casts))
+ assert(!achieved(8,finale,casts.slice(0,-1)))
+ assert(!achieved(8,{...finale,leaks:1},casts))
+}
+const s=create(levels[0],0,5,recommendedTeam(0)),build={type:'build',id:'ranger',col:1,row:2}
 assert.equal(act(s,build),'')
 const money=s.coins
 assert(act(s,build));assert.equal(s.coins,money)

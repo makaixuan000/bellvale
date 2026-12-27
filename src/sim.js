@@ -1,5 +1,5 @@
 // 铃谷守卫战 • deterministic battle rules. All geometry in tile widths, clocks in seconds.
-import { levels, legacyLevels } from './levels.js'
+import { levels, longLevels, legacyLevels } from './levels.js'
 
 export const units = {
   mill:   { name: '磨坊',   cost:75,  cd:12, hp:120, range:0,    period:10,   desc:'每 10 秒产 8 金，最多 3 座。' },
@@ -123,14 +123,14 @@ function offer(s,id) {
 }
 const lineups = {'1-1':4,'1-2':5,'2-1':6,'2-2':7,'3-1':8,'3-2':8}
 const unitIds=Object.keys(units),classicUnits=unitIds.slice(0,8)
-// A six-stage replay and a new battle can share an id but never their spawn table.
+// Shared map ids do not imply shared timings. Keep all three replay catalogues.
 function compile(stages) {
   return new Map(stages.map(level=>[level.id,{
     level, spawns:level.waves.flatMap((w,i)=>w.spawns.map(x=>({...x,wave:i+1})))
   }]))
 }
-const catalogue=compile(levels), legacyCatalogue=compile(legacyLevels)
-const battle=s=>(s.rules>=4?catalogue:legacyCatalogue).get(s.levelId)
+const catalogue=compile(levels), longCatalogue=compile(longLevels), legacyCatalogue=compile(legacyLevels)
+const battle=s=>(s.rules>=5?catalogue:s.rules===4?longCatalogue:legacyCatalogue).get(s.levelId)
 
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -145,7 +145,7 @@ const organicColor='#97ff9a'
 const goldColor='#ffe18b'
 const frostColor='#99eeff'
 
-export function create(level,rank=0,rules=4,team) {
+export function create(level,rank=0,rules=5,team) {
   if(rules>=3&&!validTeam(team)) throw Error('invalid team')
   const unlocked=rules>=3?team.units.slice():classicUnits.slice(0,lineups[level.id])
   // Original decks keep the same eight cooldowns when replayed, even under rules 4.
@@ -157,7 +157,7 @@ export function create(level,rank=0,rules=4,team) {
     levelId:level.id, rules, rank:clamp(Math.trunc(rank)||0,0,maxRank), time:0, coins:level.coins, hp:baseHp,maxHp:baseHp,kills:0,wave:1,
     status:'play',offers:[],picked:[],unlocked,
     cd:Object.fromEntries((extended?unitIds:classicUnits).map(k=>[k,0])), towers:[],mobs:[],fx:[],focus:0,
-    hero:{id,x:3.5,y:2.5,hp,maxHp:hp,level:1,xp:0,nextXp:6,deaths:0,cd:{q:0,e:0,r:0},respawn:0,
+    hero:{id,x:3.5,y:2.5,hp,maxHp:hp,level:1,xp:0,nextXp:rules>=5?5:6,deaths:0,cd:{q:0,e:0,r:0},respawn:0,
       swing:0,face:1,invuln:0,rest:0,attack:0,goal:null},
     cursor:0,serial:1,blasts:[],leaks:0
   }
@@ -330,12 +330,20 @@ export function act(s,cmd) {
   return ''
 }
 
-export function spawn(s,type,row,wave,entry=7.55) {
-  const spec=enemies[type], boss=!!spec.boss
-  const {chapter,difficulty}=battle(s).level
+function wavePower(s,wave) {
+  const {chapter,difficulty,waves}=battle(s).level
+  if(s.rules>=5) {
+    // Reach the full end-of-stage threat over this map's own wave count.
+    const progress=(wave-1)/(waves.length-1)
+    return 1+0.02*difficulty+progress*(1+0.03*difficulty+0.9*progress)
+  }
   const pressure=s.rules>=4?0.17+0.008*difficulty:[0,0.17,0.25,0.19][chapter]
   const start=s.rules>=4?0.025*difficulty:0.05*(chapter-1)
-  const hp=Math.round(spec.hp*(boss?1:1+0.09*(wave-1)+pressure*Math.max(0,wave-3)+start))
+  return 1+0.09*(wave-1)+pressure*Math.max(0,wave-3)+start
+}
+export function spawn(s,type,row,wave,entry=7.55) {
+  const spec=enemies[type], boss=!!spec.boss
+  const hp=Math.round(spec.hp*(boss?1:wavePower(s,wave)))
   s.mobs.push({uid:s.serial++,type,row,x:entry,y:row+0.5,hp,maxHp:hp,boss,
     slow:0,stun:0,face:-1,swing:0,attack:0,special:boss||type==='sprout'?4:3,first:true,enraged:false})
 }
@@ -358,7 +366,8 @@ function damage(s,m,amount,physical=false,color='#ffd194') {
   while (h.xp>=h.nextXp) {
     h.xp-=h.nextXp
     h.level++
-    h.nextXp+=4
+    // Short battles unlock Q/E/R at the same levels but reach level four at 21 XP.
+    h.nextXp+=s.rules>=5&&h.level<4?2:4
     h.maxHp+=16
     if(!h.respawn) h.hp=Math.min(h.maxHp,h.hp+60)
     const learned=s.rules>=3&&Object.values(heroes[h.id].skills).find(skill=>skill.level===h.level)
@@ -738,7 +747,7 @@ export function step(s,input={},dt=1/30) {
   // Snap accrued sub-frame floating error at absolute second boundaries.
   s.time+=dt
   if(Math.abs(s.time-Math.round(s.time))<1e-8) s.time=Math.round(s.time)
-  s.coins+=2*(Math.floor(s.time)-Math.floor(previous))
+  s.coins+=(level.income??2)*(Math.floor(s.time)-Math.floor(previous))
   for(const fx of s.fx) fx.life=dec(fx.life,dt)
   s.fx=s.fx.filter(fx=>fx.life>0)
   for(const k of s.unlocked) s.cd[k]=dec(s.cd[k],dt)
@@ -763,7 +772,7 @@ export function step(s,input={},dt=1/30) {
   }
   sweep(s)
   const choice=choices[s.picked.length]
-  if(s.status==='play'&&choice&&s.time>=choice[0]) {
+  if(s.status==='play'&&choice&&s.time>=(level.blessings?.[s.picked.length]??choice[0])) {
     s.status='choice';s.offers=choice.slice(1).map(id=>offer(s,id))
   }
 }

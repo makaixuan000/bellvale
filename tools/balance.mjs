@@ -1,6 +1,6 @@
 // 只通过公开指令游玩。禁用时间跳跃、改钱、读取未来出兵表等捷径。
-import {levels,legacyLevels} from '../src/levels.js'
-import {create, act, step, units, upgradeCost, skillLevel} from '../src/sim.js'
+import {levels,longLevels,legacyLevels} from '../src/levels.js'
+import {create, act, step, heroes, units, upgradeCost, skillLevel} from '../src/sim.js'
 import {draftTeam} from '../src/team.js'
 import {pathToFileURL} from 'node:url'
 
@@ -12,6 +12,8 @@ const modes = ['idle','casual','skilled']
 const rows = [2,1,3,0,4]
 const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y)
 const fmt = sec => Math.floor(sec/60) + ':' + String(Math.floor(sec%60)).padStart(2,'0')
+export const duration=level=>level.waves.at(-1).at+60
+export const onTime=(level,result)=>result.sec>=level.waves.at(-1).at&&result.sec<=duration(level)+60
 
 // 战术模板：受地形限制时就近换位。列号和行号都从 0 开始。
 function plan(level,s,skilled) {
@@ -24,7 +26,7 @@ function plan(level,s,skilled) {
   }
   add('mill',2,[0,1])
   // The honey storehouse rewards finishing with at most one mill built.
-  const expand=skilled&&level!==levels[2]
+  const expand=skilled&&level!==levels[2]&&level!==longLevels[2]
   for(const row of rows){
     add('ranger',row,[1,2,0,3])
     if(expand && row===1) add('mill',0,[0,1])
@@ -47,7 +49,7 @@ function plan(level,s,skilled) {
   return layout
 }
 
-function deploy(s, layout, skilled, send) {
+function deploy(s, layout, skilled, send, remaining) {
   const existing = layout.map(p=>s.towers.find(t=>t.row===p.row && t.col===p.col))
   function improve(t) {
     if(!t || !upgradeCost(t) || s.coins < upgradeCost(t)) return false
@@ -56,7 +58,7 @@ function deploy(s, layout, skilled, send) {
   for(let i=0;i<layout.length;i++){
     const p=layout[i], t=existing[i]
     if(t) {
-      if(skilled && t.type==='mill' && t.tier<2 && s.time>75 && s.time<250 && improve(t)) return
+      if(skilled && t.type==='mill' && t.tier<2 && s.time>75 && remaining>140 && improve(t)) return
       continue
     }
     if(s.cd[p.id]) return
@@ -76,7 +78,7 @@ function deploy(s, layout, skilled, send) {
   }
 }
 
-function fight(s,skilled,send) {
+function fight(s,skilled,send,lastWave) {
   if(!s.mobs.length || s.hero.respawn) return
   const h=s.hero
   const near = s.mobs.filter(m=>dist(h,m)<1.8)
@@ -84,7 +86,8 @@ function fight(s,skilled,send) {
   if(h.level>=skillLevel(s,'r') && !h.cd.r && s.mobs.length>=(skilled ? 4 : 6)){
     const score = m=>s.mobs.filter(p=>dist(p,m)<2).length + (m.boss?1:0)
     const m=s.mobs.reduce((best,p)=>score(p)>score(best)?p:best)
-    if(score(m)>=3 && (s.time<505 || s.time>540)){
+    // Reserve the ultimate for the final wave if it cannot recharge before then.
+    if(score(m)>=3 && (s.time+heroes[h.id].skills.r.cd<=lastWave || s.time>=lastWave)){
       send({type:'skill',id:'r',x:m.x,y:m.y})
       return
     }
@@ -102,11 +105,16 @@ function fight(s,skilled,send) {
   if(dist(h,{x,y})>0.7) send({type:'move',x,y})
 }
 
-export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onCommand,team){
+export function testLevel(level,mode='skilled',rank,onCommand,team){
   if(!modes.includes(mode)) throw Error('Unknown mode '+mode)
   const skilled=mode==='skilled'
-  const legacy=legacyLevels.includes(level)
-  const s=legacy?create(level,rank,team?3:2,team):create(level,rank,4,team||recommendedTeam(levels.indexOf(level)))
+  const catalogue=legacyLevels.includes(level)?legacyLevels:longLevels.includes(level)?longLevels:levels
+  const i=catalogue.indexOf(level)
+  if(i<0)throw Error('未知关卡')
+  rank??=i
+  const rules=catalogue===levels?5:catalogue===longLevels?4:team?3:2
+  const s=create(level,rank,rules,rules>=4&&!team?recommendedTeam(i):team)
+  const end=duration(level),lastWave=level.waves.at(-1).at
   const build=plan(level,s,skilled)
   const moves={}
   let tick=0
@@ -118,7 +126,7 @@ export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onComm
   }
   let peak=0, minX=8, deaths=0, bossAt, bossTime, gone=false
   const log=[]
-  for(tick=0; tick<900*30;tick++){
+  for(tick=0; tick<(end+180)*30;tick++){
     if(s.status==='win'||s.status==='lose') break
     if(s.status==='choice'){
       const choices=skilled?['sight','echo','hunter']:['sight','armor','shield']
@@ -126,8 +134,8 @@ export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onComm
       if(!send({type:'perk',id:s.offers.includes(choice)?choice:s.offers[0]})) throw Error('祝福选择失败')
     }
     if(mode!=='idle'){
-      if(tick%(skilled?60:210)===0) deploy(s,build,skilled,send)
-      else if(tick%(skilled?21:300)===0) fight(s,skilled,send)
+      if(tick%(skilled?60:210)===0) deploy(s,build,skilled,send,end-s.time)
+      else if(tick%(skilled?21:300)===0) fight(s,skilled,send,lastWave)
     }
     step(s)
     if(!gone && s.hero.respawn) deaths++
@@ -140,8 +148,8 @@ export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onComm
       log.push({elapsed:s.time,hp:s.hp,coins:s.coins,army:s.towers.length,kills:s.kills})
     }
   }
-  if(!['win','lose'].includes(s.status)) throw Error(level.id+' 超过 15 分钟未结束')
-  return {id:level.id,mode,rank,status:s.status,time:fmt(s.time),sec:+s.time.toFixed(2),hp:s.hp,
+  if(!['win','lose'].includes(s.status)) throw Error(level.id+' 末波结束 3 分钟后仍未决出胜负')
+  return {id:level.id,mode,rank,status:s.status,time:fmt(s.time),sec:+s.time.toFixed(2),ticks:tick,hp:s.hp,
     leaks:s.leaks,kills:s.kills,peak,minX:+minX.toFixed(2),deaths,army:s.towers.length,
     coins:s.coins,bossSeconds:bossTime??null,moves,log}
 }
@@ -166,5 +174,5 @@ if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   if(args.includes('--json')||args.includes('--replay')) console.log(JSON.stringify(out,null,2))
   else console.table(out.map(({moves,log,sec,...row})=>row))
   if(args.includes('--strict') && out.some(r=>r.mode==='idle'?r.status!=='lose':
-    r.mode==='skilled'&&(r.status!=='win'||r.sec<540||r.sec>660))) process.exitCode=1
+    r.mode==='skilled'&&(r.status!=='win'||!onTime(levels.find(l=>l.id===r.id),r)))) process.exitCode=1
 }

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
-import {fresh,parseSave,restore,read,persist,runIndex,canEnter,nextStage,rankOf} from '../src/save.js'
+import {fresh,parseSave,restore,read,persist,runIndex,runLevel,canEnter,nextStage,rankOf} from '../src/save.js'
+import {levels,longLevels} from '../src/levels.js'
+import {act,create,step} from '../src/sim.js'
+import {recommendedTeam,testLevel} from './balance.mjs'
 
 const profile=fresh()
 profile.stars[0]=3
@@ -72,7 +75,64 @@ for(const rules of [1,2,3])for(let n=0;n<=6;n++){
  assert.deepEqual(slots.map(k=>p.stars[k]),old.stars)
  assert.deepEqual(restore(p).s,restore(parseSave(JSON.stringify(p))).s)
 }
-assert.throws(()=>parseSave(JSON.stringify({...fresh(),run:{i:2,tick:1,log:[],rules:4,team}})))
+// Each chapter has its own gate. Earlier chapters can remain entirely unplayed.
+const roundTrip=p=>parseSave(JSON.stringify(p))
+for(const first of [0,3,6]){
+ const p=fresh()
+ assert(canEnter(p,first))
+ for(const i of [first+1,first+2]){
+  assert(!canEnter(p,i))
+  for(const rules of [4,5])assert.throws(()=>roundTrip({...p,run:{i,tick:1,log:[],rules,team}}))
+  const skipped=fresh()
+  skipped.stars[i]=1
+  assert.throws(()=>roundTrip(skipped))
+ }
+ p.stars[first]=3
+ assert(canEnter(roundTrip(p),first+1))
+ assert.equal(nextStage(roundTrip(p)),first+1)
+ assert(!canEnter(roundTrip(p),first+2))
+ p.stars[first+1]=1
+ assert(canEnter(roundTrip(p),first+2))
+ assert.equal(nextStage(roundTrip(p)),first+2)
+}
+// Open the islands from a blank save and resume at the first blessing.
+{
+ const p=fresh(),i=6,team=recommendedTeam(i),l=levels[i]
+ const s=create(l,0,5,team)
+ const order={type:'build',id:'mill',row:2,col:0}
+ const run=p.run={i,rules:5,team,tick:0,log:[[0,order]]}
+ assert.equal(act(s,order),'')
+ while(run.tick<l.blessings[0]*30){step(s);run.tick++}
+ const copy=roundTrip(p)
+ assert.equal(rankOf(copy),0)
+ assert.equal(runIndex(copy.run),i)
+ assert.equal(runLevel(copy.run),l)
+ assert.equal(s.status,'choice')
+ assert.deepEqual(restore(copy).s,s)
+}
+// The same stage IDs formerly had ten waves. Restore an actual rules-4 input
+// log after the short campaign would have ended, including its old perk times.
+assert.deepEqual(longLevels.map(l=>l.id),levels.map(l=>l.id))
+for(const [i,l] of longLevels.entries()){
+ assert.equal(l.waves.length,10)
+ const p=fresh(),team=recommendedTeam(i)
+ p.stars.fill(3,0,i)
+ const run=p.run={i,rules:4,team,tick:0,log:[]}
+ let checked=false
+ testLevel(l,'skilled',i,(tick,cmd,s)=>{
+  if(checked)return
+  run.tick=tick
+  run.log.push([tick,cmd])
+  if(s.wave!==l.waves.length)return
+  const copy=roundTrip(p)
+  assert.equal(runIndex(copy.run),i)
+  assert.equal(runLevel(copy.run),l)
+  assert.deepEqual(run.log.filter(([,c])=>c.type==='perk').map(([t])=>t/30),[180,360,480])
+  assert.deepEqual(restore(copy).s,s)
+  checked=true
+ },team)
+ assert(checked,l.id+' rules 4 replay')
+}
 const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
 let raw=null,recovered=false
 const storage={getItem:()=>raw,setItem:(_,value)=>{raw=value}}
