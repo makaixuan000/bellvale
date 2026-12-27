@@ -98,7 +98,6 @@ export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onComm
     return true
   }
   let peak=0, minX=8, deaths=0, bossAt, bossTime, gone=false
-  const input={dx:0,dy:0,aimX:4,aimY:2.5}
   const log=[]
   for(tick=0; tick<900*30;tick++){
     if(s.status==='win'||s.status==='lose') break
@@ -111,7 +110,7 @@ export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onComm
       if(tick%(skilled?60:210)===0) deploy(s,build,skilled,send)
       else if(tick%(skilled?21:300)===0) fight(s,skilled,send)
     }
-    step(s,input,1/30)
+    step(s)
     if(!gone && s.hero.respawn) deaths++
     gone=!!s.hero.respawn
     peak=Math.max(peak,s.mobs.length)

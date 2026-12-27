@@ -305,7 +305,7 @@ function cast(s,id,x,y) {
   h.cd[id]=spec.cd*(id==='q'?(has(s,'sprint')?0.5:1):(has(s,'arcane')?0.75:1))
   h.swing=0.18
   if(s.rules===3) effect(s,'spell',p,id==='q'?0.55:id==='e'?0.85:1.1,spec.color,
-    {id,hero:h.id,icon:spec.icon,radius:spec.radius,x2:start.x,y2:start.y})
+    {id,icon:spec.icon,radius:spec.radius,x2:start.x,y2:start.y})
   if(h.id==='hero'&&id==='q') {
     h.x=p.x;h.y=p.y
     // Keep older mid-battle replays exact. New dashes retain longer revival protection.
