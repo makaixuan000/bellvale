@@ -93,13 +93,14 @@ h1,h2,h3,p{margin:0}
 .help div,.book article,.choice,.stat{background:#fff4d2;border:2px solid #ba7c3f63;border-radius:18px;padding:18px;text-align:left}
 .help b,.book b,.choice b,.stat b{color:#8a431d;font-size:23px;display:block;margin-bottom:5px}
 .help,.book,.choice,.stat{font-size:19px;line-height:1.55}
-.book{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:21px 0}
-.book article{display:flex;gap:10px;align-items:center;font-size:17px;min-height:155px;padding:10px}
+.book{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:15px 0}
+.book article{display:flex;gap:9px;align-items:center;font-size:16px;line-height:1.33;min-height:127px;padding:8px}
 .book canvas{flex:none}
-.book b{font-size:21px}
+.book b{font-size:20px;margin-bottom:2px}
 .book i{display:block;font-size:16px;color:#966032;font-style:normal}
 
-.panel:has(.enemyTabs){padding:24px 30px 28px}
+.panel:has(.book){padding:22px 30px 28px}
+.panel:has(.book) .actions{margin-top:18px}
 .enemyTabs+.book article{min-height:147px;font-size:16px}
 .enemyTabs+.book i{font-size:15px}
 .typeTabs{display:flex;gap:8px;padding:7px;background:#67391f;border-radius:18px;border:2px solid #4a2618;box-shadow:inset 0 3px 5px #351b13aa,0 2px #fff3c7}
@@ -198,7 +199,7 @@ h1,h2,h3,p{margin:0}
 .heroPicks button b{font-size:19px}
 .heroPicks button span{font-size:16px}
 .heroPicks button[aria-pressed=true]::after{font-size:16px;line-height:24px;width:24px;height:24px}
-.armyPicks{grid-template-columns:repeat(4,1fr);gap:13px}
+.armyPicks{grid-template-columns:repeat(4,1fr);gap:10px}
 .heroPicks button,.armyPicks button,.heroLink{position:relative;min-width:0;border:3px solid #ce9753;border-radius:16px;background:linear-gradient(#fffce3,#ffe4ab);box-shadow:0 3px #996439,inset 0 0 0 2px #fff6cf;padding:7px 0 9px}
 .heroPicks button,.armyPicks button{display:flex;flex-direction:column;align-items:center;gap:2px}
 .heroPicks canvas,.armyPicks canvas,.moves canvas,.heroLink canvas,.guide canvas{filter:drop-shadow(0 3px 2px #46220944)}
@@ -219,16 +220,20 @@ h1,h2,h3,p{margin:0}
 .armyPicks [aria-pressed=true]{border-color:#217463;box-shadow:0 3px #19564d,inset 0 0 0 2px #fffce1;background:linear-gradient(#c5eacb,#fffcda 76%)}
 .armyPicks [aria-pressed=true] small{background:#146457;color:#fff4c1}
 .armyPicks button.incoming{border-color:#d4720e;background:#ffd668}
+.armyPicks button{gap:0;padding:3px 0 4px}
+.armyPicks canvas{width:70px!important;height:auto!important}
+.armyPicks b{display:flex;align-items:center;gap:9px;font-size:21px}
 .armyPicks strong{font-size:16px;color:#814418}
-.unitInfo{margin-top:16px;padding:12px 16px;background:#fff9dc;box-shadow:inset 0 0 0 2px #dfb970;border-radius:16px;font-size:18px;min-height:117px}
+.unitInfo{margin-top:13px;padding:9px 14px;background:#fff9dc;box-shadow:inset 0 0 0 2px #dfb970;border-radius:16px;font-size:17px;min-height:105px}
 .unitInfo b,.advice{color:#116253}
 .baseStats{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:.92em;color:#75421e;margin:6px 0}
 .advice{font-size:.96em}
 .teamFooter{margin-top:18px;font-size:19px;color:#784018}
 .teamFooter strong{display:block;color:#a53319}
-.teamFooter button{font-size:23px}
+.teamFooter button{font-size:22px;flex:none}
 .teamFooter button:disabled{filter:grayscale(.75);opacity:.66}
-.heroLink b{margin:6px 0 0}
+.heroLink{display:flex;align-items:center;justify-content:center;padding:8px 14px}
+.heroLink b{margin-left:9px;font-size:.9em}
 .guide{display:grid;grid-template-columns:44% 1fr;gap:24px;align-items:center;margin:25px auto;font-size:20px}
 .guide h3{font-size:26px;color:#195376}
 .guide .moves{gap:12px}

@@ -1,7 +1,7 @@
 import {attackRange,units,enemies,heroes,skillTarget,isBlocked,isFlying} from './sim.js'
 const sprites={}, fields=[]
-// Column order in forms.webp. Top row is tier two, bottom row is tier three.
-export const forms={
+// Each sheet owns its column order. Only the melee sheet includes tier one.
+const classicForms={
  mill:['丰收磨坊','金穗风车堡'],
  ranger:['精锐弓手','翠羽神射手'],
  guard:['精钢盾卫','金翼圣盾卫'],
@@ -10,9 +10,18 @@ export const forms={
  priest:['翠玉牧师','圣翼大祭司'],
  coil:['聚能雷塔','风暴尖塔']
 }
+const meleeForms={
+ spear:['精锐长枪兵','金穗龙枪卫'],
+ hammer:['重甲战锤兵','赤焰震山卫'],
+ fang:['夜行影爪兵','月影猎手'],
+ wing:['疾风飞戟卫','苍穹战鹰']
+}
+export const forms={...classicForms,...meleeForms}
 const spriteId=(id,tier)=>tier>1?id+tier:id
+const formRows=(catalogue,tiers)=>tiers.map(tier=>Object.keys(catalogue).map(id=>spriteId(id,tier)))
 const grids={
- forms:[2,3].map(tier=>Object.keys(forms).map(id=>spriteId(id,tier))),
+ forms:formRows(classicForms,[2,3]),
+ melee:formRows(meleeForms,[1,2,3]),
  heroes:[['flame','flameq','flamee','flamer'],['luna','lunaq','lunae','lunar']],
  frontier:[['bear','bearq','beare','bearr'],['blade','bladeq','bladee','blader'],
            ['wasp','hare','owl','sprout'],['gull','turtle','rock','pennant']]
@@ -90,14 +99,14 @@ export function paintIcons(parent){
   c.getContext('2d').drawImage(im,(c.width-im.width*k)/2,(c.height-im.height*k)/2,im.width*k,im.height*k)
  }
 }
-const field=document.querySelector('#field')
+const field=globalThis.document?.querySelector('#field')
 let g
-const terrain=document.createElement('canvas')
-terrain.width=1440;terrain.height=664
+const terrain=globalThis.document?.createElement('canvas')
+if(terrain){terrain.width=1440;terrain.height=664}
 let paintedLevel
 const W=151,H=108,L=178,T=64,X=x=>L+x*W,Y=y=>T+y*H
 const bound=(n,min,max)=>Math.max(min,Math.min(n,max))
-const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')
+const reduced=globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)')
 const tau=Math.PI*2
 export function pointer(e){
  const b=field.getBoundingClientRect()
@@ -125,6 +134,8 @@ function segment(x,y,xx,yy,color,w=3){
 const fire=['#c02b19','#ff7117','#fff080'],ice=['#2065cd','#38cef9','#dcffff']
 const ink={
  q:['#006986','#0ddfc2','#ffffda'],e:ice,r:['#d8490f','#ffb517','#fff7af'],
+ spear:['#95400c','#ffbd18','#fffec7'],hammer:['#911f11','#ff5821','#ffdf70'],
+ fang:['#591b86','#e375ff','#fff0ff'],wing:['#134aa3','#40d6ff','#edffff'],
  flameq:fire,flamee:fire,flamer:fire,lunaq:ice,
  lunae:['#08786c','#20eba6','#eeffd0'],lunar:['#442798','#a16aff','#ffe2ff'],
  bearq:['#922f0c','#ff8d18','#fff8a5'],beare:['#94470c','#ffc332','#ffffcf'],bearr:['#77251a','#ff6910','#ffe976'],
@@ -215,6 +226,20 @@ function route(h){
  }
  oval(x,y,21,12,null,'#fff29f')
 }
+function meleeRange(t,d){
+ const [edge,base,light]=ink[t.type]
+ // Match meleeAttack's own radius or its same-lane tolerance and spawn limit.
+ const left=X(t.x-.15),right=X(Math.min(7.55,t.x+d)),top=Y(t.row)
+ g.save()
+ for(const width of [5,2]){
+  const fill=width===5?base+'42':null,line=width===5?edge+'bd':light
+  if(width===2)g.setLineDash([12,6])
+  if(t.type==='hammer')oval(X(t.x),Y(t.y),W*d,H*d,fill,line,width)
+  else rect(left,top+3,right-left,H-6,8,fill,line,width)
+ }
+ g.restore()
+ if(t.type==='wing')wings(right-24,top+19,0)
+}
 function ground(s,l,hover,select,pin,next,hovered){
  paintTerrain(l)
  margins(l,s.time)
@@ -238,6 +263,7 @@ function ground(s,l,hover,select,pin,next,hovered){
  }
  const col=Math.floor(hover.x), row=Math.floor(hover.y)
  const under=s.towers.find(t=>t.row===row&&t.col===col)
+ let placement
  if(pin)rect(X(pin.col),Y(pin.row),W,H,14,'#ffe47745','#ffda5c',4)
  if(s.hero.goal)route(s.hero)
  if(select==='r'||select==='q'){
@@ -256,14 +282,18 @@ function ground(s,l,hover,select,pin,next,hovered){
    const bad=under||(select==='mill' && s.towers.filter(a=>a.type==='mill').length>=3) ||
     (select!=='bomb' && s.mobs.some(m=>!isFlying(m.type) && m.row===row && Math.abs(m.x-col-.5)<.38))||event.some(v=>v.kind==='flood'&&v.rows.includes(row))||s.coins<units[select].cost||s.cd[select]>0
    rect(X(col),Y(row),W,H,14,bad?'#b9332288':'#fffe9080',bad?'#ff786a':'#fffcbe',4)
-   if(!under){g.globalAlpha=.65;sprite(select,X(col+.5),Y(row+.5),87);g.globalAlpha=1}
+   if(!under)placement={row,col,type:select,x:col+.5,y:row+.5}
   }else rect(X(col)+2,Y(row)+2,W-4,H-4,14,'#ffffd61e','#fff9cf92')
  }
- const t=pin||under||(units[select]&&col>=0&&col<7&&row>=0&&row<5?{row,col,type:select,x:col+.5,y:row+.5}:null)
+ const t=pin||under||placement
  if(t&&units[t.type].range){
   const d=t.type==='bomb'?1.25:attackRange(s,t)
-  if(['coil','bomb','priest'].includes(t.type))oval(X(t.x),Y(t.y),W*d,H*d,'#d8ffff21','#ffffc1b0')
+  if(units[t.type].melee)meleeRange(t,d)
+  else if(['coil','bomb','priest'].includes(t.type))oval(X(t.x),Y(t.y),W*d,H*d,'#d8ffff21','#ffffc1b0')
   else rect(X(t.x),Y(t.row)+3,W*Math.min(7.55-t.x,d),H-6,8,'#fffec531','#fff2c686')
+ }
+ if(placement){
+  g.globalAlpha=.75;sprite(select,X(placement.x),Y(placement.y),87);g.globalAlpha=1
  }
 }
 // Lane spacing is visual only. Pointer picking uses these same sprite centres.
@@ -538,6 +568,96 @@ function slash(f,t){
  if(!heavy)crescent(1.15-1.9*p,r+13,8,palette)
  star(r*.82,0,(heavy?21:15)*Math.sin(Math.PI*p),5,palette[2],palette[0])
 }
+// Short weapon strokes share the battle clock, so pausing also freezes the hit.
+function thrust(d,t,tier){
+ const [edge,base,light]=ink.spear
+ const tip=Math.max(56,d*(.24+.76*Math.min(1,t*3.2))),w=7+tier*1.5
+ ribbon(tip,5,0,tip-10,w,ink.spear)
+ for(const side of [-1,1]){
+  const y=5+side*(7+t*17)
+  segment(tip*.48,y,tip-27,y,light,2)
+ }
+ g.translate(tip,5);g.beginPath();g.moveTo(0,0);g.lineTo(-36,-w)
+ g.lineTo(-29,0);g.lineTo(-36,w);g.closePath()
+ g.fillStyle=light;g.fill();g.strokeStyle=edge;g.lineWidth=2;g.stroke()
+ segment(-28,0,-8,0,base,3)
+ for(let i=0;i<tier;i++)segment(-36-i*6,-5,-39-i*6,5,base,3)
+}
+function hammerWave(f){
+ const [edge,base,light]=ink.hammer,k=f.life/f.total
+ const r=W*f.radius*(reduced?.matches ? .93 : 1-.72*k**4)
+ g.save();g.translate(X(f.x),Y(f.y));g.scale(1,H/W);g.globalAlpha=Math.min(1,k*2)
+ oval(0,0,r,r,base+'37')
+ const span=tau/(4+f.tier)
+ for(let i=0;i<4+f.tier;i++){
+  g.rotate(span)
+  g.beginPath();g.arc(0,0,r,.11,span-.11)
+  g.strokeStyle=edge;g.lineWidth=5+f.tier;g.stroke()
+  g.strokeStyle=light;g.lineWidth=3;g.stroke()
+  fissure(r*(i%2 ? .77 : .96),i%2?1:-1,ink.hammer)
+ }
+ g.restore()
+}
+function claw(dx,dy,t,tier,healed){
+ const [edge,base,light]=ink.fang
+ g.save();g.translate(dx,dy);g.rotate(.53)
+ for(let i=-1;i<=1;i++){
+  const x=i*12,h=24+tier*3-Math.abs(i)*4,y=18*(t-.5)
+  g.beginPath();g.moveTo(x-4,y-h);g.quadraticCurveTo(x+15,y,x-4,y+h)
+  g.quadraticCurveTo(x+1,y,x-4,y-h)
+  g.fillStyle=base;g.fill();g.strokeStyle=edge;g.lineWidth=1.8;g.stroke()
+  segment(x+1,y-6,x+1,y+6,light,2)
+ }
+ g.restore()
+ if(!healed)return
+ // Only draw a return trail on a real heal, including a partial one near full HP.
+ for(let i=0;i<3;i++){
+  const p=bound(t*1.7-i*.14,0,1)
+  const x=dx*(1-p),y=dy*(1-p)+10+11*p-28*Math.sin(Math.PI*p)
+  star(x,y,9-i*2,4,'#bcffcd','#147142')
+ }
+}
+function halberd(dx,dy,t,tier,air){
+ const [edge,base,light]=ink.wing
+ const d=Math.hypot(dx,dy)
+ g.translate(dx,dy);g.rotate(Math.atan2(dy,dx))
+ g.translate(-Math.min(21,d*.21),0)
+ if(d>61)ribbon(-6,0,0,d-49,7+tier,ink.wing)
+ // A swept, feathered blade opens wider on an anti-air hit.
+ const spread=(air?29:20)+tier+t*8
+ for(const side of [-1,1]){
+  g.save();g.scale(1,side)
+  g.beginPath();g.moveTo(7,0)
+  g.quadraticCurveTo(-1,spread*.86,-33,spread)
+  g.lineTo(-20,spread*.6);g.lineTo(-35,spread*.65)
+  g.quadraticCurveTo(-12,9,-9,0)
+  g.fillStyle=base;g.fill();g.strokeStyle=edge;g.lineWidth=2;g.stroke()
+  segment(-15,spread*.5,-4,4,light,3);g.restore()
+ }
+ star(5,0,air?16:12,4,light,edge)
+}
+function melee(f,list){
+ const k=f.life/f.total,t=reduced?.matches ? .46 : 1-k
+ const x=X(f.x),y=Y(f.y)
+ g.save();g.translate(x,y);g.globalAlpha=Math.min(1,2.4*k)
+ if(f.unit==='spear')thrust(X(Math.min(7.55,f.x2))-x,t,f.tier)
+ else{
+  // Follow the visible target through flight and crowd spacing. Lethal hits
+  // still get an impact at the last combat position after the enemy is gone.
+  const p=list.find(v=>v.a.uid===f.target)
+  const dx=(p?.x??X(f.x2))-x,dy=(p?.y??Y(f.y2)-(f.air?22:3))-y
+  if(f.unit==='wing')halberd(dx,dy,t,f.tier,f.air)
+  else if(f.unit==='fang')claw(dx,dy,t,f.tier,f.healed)
+  else if(f.unit==='hammer'){
+   star(dx,dy+12,(22+f.tier*4)*(1-t),7,ink.hammer[2],ink.hammer[0])
+   for(let i=0;i<5;i++){
+    const a=i*tau/5,d=13+t*38
+    star(dx+Math.cos(a)*d,dy+12+Math.sin(a)*d,6,4,ink.hammer[1],ink.hammer[0])
+   }
+  }
+ }
+ g.restore()
+}
 function leaf(x,y,a,size,[edge,base,light]){
  g.save();g.translate(x,y);g.rotate(a)
  g.beginPath();g.moveTo(-size,0);g.quadraticCurveTo(size*.3,-size*.87,size,0)
@@ -786,7 +906,10 @@ export function draw(s,l,hover,select,pin,next,promotion,output=field){
  const list=enemyLayout(s),boss=list.find(p=>p.a.boss)
  const hovered=!select&&!pin&&pick(list,hover),focus=list.find(p=>p.a.uid===s.focus)
  const aim=ground(s,l,hover,select,pin,next,hovered)
- for(const f of s.fx)if(f.kind==='spell')spell(f,true)
+ for(const f of s.fx){
+  if(f.kind==='spell')spell(f,true)
+  else if(f.kind==='melee'&&f.unit==='hammer')hammerWave(f)
+ }
  for(const f of s.fx)if(f.kind==='warn')danger(f,true)
  const allies=s.towers.map(a=>ally(s,a,promotion))
  for(const p of list)if(!p.a.boss)enemy(p)
@@ -794,6 +917,7 @@ export function draw(s,l,hover,select,pin,next,promotion,output=field){
  if(!s.hero.respawn)allies.push(ally(s,s.hero))
  for(const f of s.fx){
   if(f.kind==='spell')spell(f,false)
+  else if(f.kind==='melee')melee(f,list)
   else if(f.kind!=='warn')effect(f)
  }
  for(const p of allies)allyStatus(p)

@@ -70,7 +70,9 @@
   .challenge{margin-top:8px}
   .scout .actions{margin-top:12px}
   .book canvas,.choice canvas {width:clamp(45px,13vw,72px)!important;height:auto!important;margin:0}
-  .book .heroLink canvas{width:16%!important}
+  .panel:has(.book){padding:18px 10px}
+  .heroLink{width:100%}
+  .heroLink canvas{width:10%!important;height:auto!important}
   .enemyTabs+.book article{min-height:0;font-size:inherit}
   .enemyTabs+.book i{font-size:.87em}
   .book,.help {grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));max-height:60dvh;overflow-y:auto;gap:8px;margin:12px 0}
@@ -115,9 +117,11 @@
   .heroPicks canvas{width:98%!important;height:auto!important;margin:8px 0 4px}
   .heroPicks button b,.heroPicks button span{font-size:clamp(10px,2.8vw,16px)}
   .heroPicks button[aria-pressed=true]::after{width:1.3em;height:1.3em;line-height:1.3em;font-size:.9em}
-  .armyPicks canvas{width:min(15vw,8dvh,90px)!important;height:auto!important}
+  .armyPicks canvas{width:min(14vw,7dvh,80px)!important}
+  .armyPicks b{flex-direction:column;gap:0}
+  .armyPicks strong{font-size:.85em;color:#814418}
   .heroPicks b,.armyPicks b{font-size:1.1em}
-  .heroPicks span,.armyPicks span,.armyPicks strong{font-size:.95em}
+  .heroPicks span,.armyPicks span{font-size:.95em}
   .heroPicks [aria-pressed=true]::after,.armyPicks small{width:1.55em;height:1.55em;font-size:1em;line-height:1.55}
   .heroBio{margin:8px 0;min-height:0}
   .heroBio div{font-size:1em}
@@ -129,7 +133,7 @@
   .baseStats{gap:3px 9px}
   .teamFooter{margin-top:11px;flex-wrap:wrap;gap:7px;font-size:clamp(12px,3.4vw,17px)}
   .teamFooter>div{order:-1;width:100%}
-  .teamFooter button{font-size:1.15em;flex:auto}
+  .teamFooter button{font-size:1.08em;flex:auto;padding:9px 4px 11px}
   .guide{grid-template-columns:1fr;font-size:.92em;gap:10px;margin:10px auto}
   .guide h3{font-size:1.24em}
   .guide>div>canvas{width:min(28vw,17dvh)!important;height:auto!important}

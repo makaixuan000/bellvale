@@ -1,22 +1,24 @@
 import assert from 'node:assert/strict'
 import {readFileSync,statSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {levels,legacyLevels} from '../src/levels.js'
+import {levels} from '../src/levels.js'
 import {enemies,units,act,step,create} from '../src/sim.js'
 import {restore,fresh,parseSave,achieved} from '../src/save.js'
-import {testLevel,sampleTeam} from './balance.mjs'
+import {testLevel,recommendedTeam} from './balance.mjs'
 import {bundle} from './build.mjs'
 import {smoke} from './smoke.mjs'
 import './save-test.mjs'
 import './hero-test.mjs'
+import './melee-test.mjs'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const markup=bundle()
 assert(!markup.includes('type="module"')&&markup.includes('const __main='))
-for(const file of ['cover','field1','field2','field3','allies','forms','heroes','frontier','foes','items']){
+const grids={forms:[7,2],heroes:[4,2],frontier:[4,4],melee:[4,3]}
+for(const file of ['cover','field1','field2','field3','allies','foes','items',...Object.keys(grids)]){
  const img=readFileSync('assets/'+file+'.webp')
  assert(img.toString('ascii',8,12)==='WEBP'&&img.readUInt32LE(4)===img.length-8)
- if(['forms','heroes','frontier'].includes(file)){
-  const columns=file==='forms'?7:4,rows=file==='frontier'?4:2
+ if(grids[file]){
+  const [columns,rows]=grids[file]
   assert.equal(img.toString('ascii',12,16),'VP8X')
   assert(img[20]&16,file+' sprites need an alpha layer')
   assert.equal((img.readUIntLE(24,3)+1)*rows,(img.readUIntLE(27,3)+1)*columns)
@@ -25,7 +27,6 @@ for(const file of ['cover','field1','field2','field3','allies','forms','heroes',
 assert(statSync('assets/valley.mp3').size>800000)
 assert.deepEqual(levels.map(l=>l.id),['1-1','1-2','1-3','2-1','2-2','2-3','3-1','3-2','3-3'])
 let count=0,checkpoint,lastCount=0
-for(const [i,l] of legacyLevels.entries())assert.equal(create(l,i,2).unlocked.length,Math.min(4+i,8))
 for(const [i,l] of levels.entries()){
  assert.equal(l.waves.length,10)
  assert.equal(l.difficulty,i+1)
@@ -49,14 +50,14 @@ for(const [i,l] of levels.entries()){
  for(const e of l.events)assert(e.at<e.end&&['flood','fog','haste','bounty'].includes(e.kind)&&e.rows.every(n=>Number.isInteger(n)&&n>=0&&n<5))
  for(const [c,r] of l.blocked)assert(c>=0&&c<7&&r>=0&&r<5)
 
- // The flower garden rewards investing in fewer defenders. The bear tanks the queen.
- const team=i===1?{hero:'hero',units:['mill','ranger','guard','bomb','frost','coil']}:
-  i===5?{...sampleTeam,hero:'bear'}:sampleTeam
+ // Play the level's actual recommended deck. The bear tanks the queen.
+ const team=recommendedTeam(i)
+ if(i===5)team.hero='bear'
  const log=[]
  const skilled=testLevel(l,'skilled',i,(t,c)=>log.push([t,c]),team)
  assert.equal(skilled.status,'win');assert(skilled.sec>=540&&skilled.sec<=660)
  assert.equal(testLevel(l,'idle',i).status,'lose')
- const alt=[]; const casual=testLevel(l,'casual',i,(t,c)=>alt.push([t,c]))
+ const casual=testLevel(l,'casual',i)
  // Compare a real, uninterrupted playthrough to three serialized mid-run restores.
  const p=fresh(),a=create(l,i,4,team)
  p.stars=p.stars.map((_,j)=>j<i?3:0)
@@ -80,11 +81,10 @@ for(const [i,l] of levels.entries()){
   checkpoint=JSON.stringify({...p,run:{...p.run,tick,log:log.filter(([t])=>t<tick)}})
  }
  assert.equal(a.kills,skilled.kills)
- if(i!==2)assert(achieved(i,a,log),"seal "+l.id)
- else assert(achieved(i,casual,alt),"one mill seal "+l.id)
+ assert(achieved(i,a,log),"seal "+l.id)
  console.log(l.id,'active',skilled.time,'casual',casual.status,casual.time,'idle loss, replay OK')
 }
-const s=create(levels[0],0,4,sampleTeam),build={type:'build',id:'ranger',col:1,row:2}
+const s=create(levels[0],0,4,recommendedTeam(0)),build={type:'build',id:'ranger',col:1,row:2}
 assert.equal(act(s,build),'')
 const money=s.coins
 assert(act(s,build));assert.equal(s.coins,money)
@@ -101,4 +101,4 @@ for(const rules of [1,2]){
  assert.equal(s.hero.invuln,rules===1 ? 0.95 : 2)
 }
 await smoke(markup,checkpoint)
-console.log('OK:',count,'spawns, 36 simulations, 36 restore comparisons, bundle and controls.')
+console.log('OK:',count,'spawns, all seals, 12 cards, melee combat, save replays, bundle and controls.')

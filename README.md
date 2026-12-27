@@ -1,6 +1,6 @@
 # 铃谷守卫战 · Bellvale
 
-**[开始冒险](https://makaixuan000.github.io/bellvale/)**　·　[选择关卡](https://makaixuan000.github.io/bellvale/#map)　·　[自由配队](https://makaixuan000.github.io/bellvale/#team)　·　[英雄试招](https://makaixuan000.github.io/bellvale/#heroes)　·　[敌人图鉴](https://makaixuan000.github.io/bellvale/#enemies)　·　[升阶图鉴](https://makaixuan000.github.io/bellvale/#forms)
+**[开始冒险](https://makaixuan000.github.io/bellvale/)**　·　[选择关卡](https://makaixuan000.github.io/bellvale/#map)　·　[试用近战阵容](https://makaixuan000.github.io/bellvale/#melee)　·　[自由配队](https://makaixuan000.github.io/bellvale/#team)　·　[英雄试招](https://makaixuan000.github.io/bellvale/#heroes)　·　[敌人图鉴](https://makaixuan000.github.io/bellvale/#enemies)　·　[升阶图鉴](https://makaixuan000.github.io/bellvale/#forms)
 
 选一位英雄守住五条山路，在第三章迎战铁钳海盗。三张地图各有三关，每关十波，单倍速约十分钟。每关最多拿三颗星，全程共 27 颗星。
 
@@ -26,7 +26,21 @@
 
 岩斧战士和竹影剑客的普攻只打地面敌人，三招技能都能对空。用盾卫拦住飞奔野兔，集中火力消灭会回血的树精，遇到铁甲龟时换用法术攻击。
 
-八张兵牌中可带一至六张。鼠标悬停或触屏长按查看能力和布阵建议。轻点兵牌即可上阵或撤下，满员时先点想要的牌，再点被替换的牌。数字代表战斗时的排列顺序。系统记住上次开战的阵容，也可以点「推荐兵牌」恢复本关推荐组合。
+## 近战兵怎么搭配
+
+十二张兵牌中可带一至六张。鼠标悬停或触屏长按查看能力和布阵建议。轻点兵牌即可上阵或撤下，满员后可以逐张替换。数字代表战斗时的排列顺序。系统记住上次开战的阵容，也可以点「推荐兵牌」恢复本关推荐组合。
+
+在出战准备中点「近战阵容」，可以同时带上四种新兵、磨坊和一名远程守军。默认搭配弓手，2-1 配霜法师完成额外挑战，3-2 和 3-3 配炎术师应对重甲。可以继续换牌，开战后才保存新选择。只想调整一张时，在满编阵容中先点新兵，再点要撤下的兵牌。
+
+| 兵种 | 部署 | 攻击特点 | 放置建议 |
+| --- | ---: | --- | --- |
+| 盾卫 | 70 金 | 生命高，可扛冲锋 | 放在主力前一格 |
+| 长枪兵 | 115 金 | 贯穿前方 1.9 格的同路地面敌人 | 站在盾卫或战锤兵正后方 |
+| 战锤兵 | 150 金 | 震击周围 1.2 格的地面敌人，无视护甲 | 放在内侧三路，能波及邻路 |
+| 影爪兵 | 120 金 | 每 0.4 秒攻击一次，按实际伤害的 35% 回血 | 适合守边路，避开重甲怪 |
+| 飞戟卫 | 125 金 | 优先攻击本路飞怪，对空伤害翻倍 | 在弓手前方先打黄蜂和海鸥 |
+
+五种近战守军的攻击距离都不受浓雾影响。飞戟卫能打飞怪，飞怪仍可飞越其所在的格子。
 
 ## 第一局
 
@@ -41,7 +55,7 @@
 | 暂停布阵 | 空格 | 点「布阵」 |
 | 取消选择 | 右键或 Esc | 再点一次已选的牌 |
 
-七种常驻守军都有三阶外观。点场上的守军可以预览下一阶形态和花费。打开「战斗图鉴」里的「升阶图鉴」，可以并排查看每一阶的造型、基础数值和价格。星爆弹为一次性道具。
+十一种常驻守军都有三阶外观。点场上的守军可以预览下一阶形态和花费。打开「战斗图鉴」里的「升阶图鉴」，可以并排查看每一阶的造型、基础数值和价格。星爆弹为一次性道具。
 
 旧版的星星和挑战印记会保留，每章原来的第二关移到第三关，新增的第二关可回头补打。旧版中途存档按原规则续玩。要换英雄或兵牌，在菜单选择「重新配队」，确认开战后将从本关开头重新打。新战局的 3-1 挑战需要六种常驻守军各部署至少一次。
 
@@ -84,6 +98,23 @@ Fourth row left to right:
 3 Standalone solid craggy bluish gray boulder cluster with angular facets, small moss patch and grass at base, terrain obstacle, no face.
 4 A small waving red triangular pennant flag on an upright gilded flagstaff, with a gold bell emblem on its fabric and a little stone base.
 Transparent background true alpha. Full body characters from ears to feet, adorable and expressive but readable tiny. Strong distinct bold shapes. Only the 16 game sprites.
+```
+
+</details>
+
+<details>
+<summary>近战兵三阶图集的生成记录</summary>
+
+[melee.webp](assets/melee.webp) 使用内置图像生成工具，以原版守军和升阶图集为参考。每一列为一种兵，每一行为一个阶级。以下是完整提示词。
+
+```text
+Create a transparent horizontal 4:3 rectangular game sprite atlas. Exactly TWELVE individual complete characters inside a precise FOUR COLUMN × THREE ROW grid of SQUARE cells, equally spaced and aligned. No written text, numbers, backdrop, labels, UI, gridlines, floor, drop shadows or decorations outside of the sprites. At least 8% completely transparent padding around each character on every side inside every cell. Centers at x=12.5%,37.5%,62.5%,87.5%, y=16.67%,50%,83.33%. Keep all weapons, tails and helmets inside their own cell with margin. Never overlap cells. Each figure should stand on its own two feet and occupy similar space. Look at both references from our own game for art style and quality only. Match those cute hand-painted chibi fantasy animal soldiers with thick warm near-black outlines, detailed fur, saturated colors, gold and steel highlights, big shiny expressive eyes, large heads and tiny boots. These are four brand NEW troop types. All face RIGHT, friendly yet determined three-quarter profile in ready combat pose. Readable shapes at tiny game sizes. No humans.
+Each column is ONE specific animal type with the SAME face, species, outfit color, and weapon class across the three rows:
+Column one from top to bottom: a tan stoat / ferret spearman with cream chin, little round ears, golden-yellow scarf and leather jerkin, firmly holding a long thin wooden pike in BOTH paws, angled diagonally up and RIGHT with a prominent silver triangular spear point. Yellow/gold theme.
+Column two: a chunky brown wild boar soldier, small tusks, prominent pink snout, red shirt with iron shoulder armor, wielding a giant heavy square steel war hammer, hammer head to upper right. Deep ruby-red theme.
+Column three: a sleek cute black cat rogue with bright green eyes, purple ninja hood, flowing violet scarf and shiny steel claw blades extending from both gloved front paws, pointed ears sticking up. Violet theme.
+Column four: a white headed eagle sentry with a yellow hooked beak, sky-blue tunic and blue feathery wings, holding a tall upward silver polearm ending with an axe blade and gleaming spike directed up-right. Azure blue theme.
+Top ROW is their basic form with simple gear, no helmets, no magic. Row TWO is visibly a little upgraded, the same four characters in the same order with steel chest plates and gold trims, slightly larger improved weapons, small head guards, same outfit colors. Bottom ROW is dazzling legendary upgrades with major silhouette changes — plumed golden knight helmet and shining sun lance on stoat, ornate red-gold heavy armor and huge fiery rune forgehammer on boar, flowing purple cloak and glowing amethyst talons on black cat, spread azure wings and gilded winged helm and blue-lightning halberd on eagle. Faces still visible. Each row has exactly these same four characters. Fully transparent alpha outside all 12 characters.
 ```
 
 </details>

@@ -9,7 +9,15 @@ export const units = {
   ember:  { name: '炎术师', cost:155, cd:9,  hp:130, range:5.7,  period:2.1,  damage:38, desc:'向本路射火球，溅射邻路，穿透护甲。' },
   frost:  { name: '霜法师', cost:130, cd:8,  hp:125, range:5.8,  period:1.15, damage:15, desc:'本路冰箭，减速 45%，持续 2.6 秒。' },
   priest: { name: '牧师',   cost:115, cd:12, hp:130, range:1.65, period:2.2,  heal:35,   desc:'治疗周围 1.65 格内的友军和英雄。' },
-  coil:   { name: '雷塔',   cost:205, cd:12, hp:155, range:2.5,  period:1.6,  damage:32, desc:'全向电击，向周围跳跃，最多命中 4 个。' }
+  coil:   { name: '雷塔',   cost:205, cd:12, hp:155, range:2.5,  period:1.6,  damage:32, desc:'全向电击，向周围跳跃，最多命中 4 个。' },
+  spear:  { name: '长枪兵', cost:115, cd:8,  hp:300, range:1.9,  period:1.2,  damage:22, melee:true, color:'#fff299',
+    desc:'直刺前方 1.9 格，贯穿本路所有地面敌人。' },
+  hammer: { name: '战锤兵', cost:150, cd:12, hp:425, range:1.2,  period:1.8,  damage:35, melee:true, color:'#ffbe62',
+    desc:'震击周围 1.2 格的地面敌人，无视护甲。' },
+  fang:   { name: '影爪兵', cost:120, cd:9,  hp:235, range:0.9,  period:0.4,  damage:12, melee:true, color:'#f0a4ff', lifesteal:0.35,
+    desc:'快攻本路单个地面敌人，吸取实际伤害的 35% 回血。' },
+  wing:   { name: '飞戟卫', cost:125, cd:9,  hp:280, range:1.6,  period:0.85, damage:18, melee:true, color:'#8edcff', airMultiplier:2,
+    desc:'优先攻击本路飞怪，对空伤害翻倍，也能打地面。' }
 }
 
 export const enemies = {
@@ -18,11 +26,11 @@ export const enemies = {
   shell:  { name:'石甲虫',   hp:220,  speed:0.17,  damage:26, leak:2, xp:2, gold:5, desc:'物理伤害减半，法术和英雄技能无视护甲。' },
   bat:    { name:'翼蝠',     hp:75,   speed:0.38,  damage:0,  leak:1, xp:1, gold:3, flying:true, desc:'飞越地面阻挡，弓手与法术可以对空。' },
   hare:   { name:'飞奔野兔', hp:90,   speed:0.58,  damage:15, leak:1, xp:1, gold:3, desc:'地面冲刺比野猪还快，用盾卫截住，或用冰箭减速。' },
-  wasp:   { name:'疾风黄蜂', hp:68,   speed:0.49,  damage:0,  leak:1, xp:1, gold:3, flying:true, desc:'飞过盾卫，顺风时尤其快。用弓手在远处击落。' },
+  wasp:   { name:'疾风黄蜂', hp:68,   speed:0.49,  damage:0,  leak:1, xp:1, gold:3, flying:true, desc:'顺风时尤其快。飞戟卫在前排优先对空，弓手在后排补射。' },
   owl:    { name:'铠翼鸮',   hp:165,  speed:0.31,  damage:0,  leak:2, xp:2, gold:5, flying:true, desc:'飞得慢，生命高，一只就能扣掉两点城防。趁早集火。' },
   sprout: { name:'树精',     hp:180,  speed:0.24,  damage:28, leak:2, xp:2, gold:5, desc:'每 4 秒恢复自身 6% 的生命。集中火力，别让它拖住前排。' },
   gull:   { name:'掠潮海鸥', hp:78,   speed:0.61,  damage:0,  leak:1, xp:1, gold:4, flying:true, desc:'飞行速度最快。涨潮前部署弓手或霜法师，英雄也能下水支援。' },
-  turtle: { name:'铁甲龟',   hp:315,  speed:0.16,  damage:36, leak:3, xp:3, gold:7, desc:'龟甲抵消 65% 的物理伤害。用炎术师、雷塔或英雄技能破甲。' },
+  turtle: { name:'铁甲龟',   hp:315,  speed:0.16,  damage:36, leak:3, xp:3, gold:7, desc:'龟甲抵消 65% 的物理伤害。战锤兵、法术和英雄技能能无视龟甲。' },
   shaman: { name:'绿焰巫师', hp:150,  speed:0.2,   damage:18, leak:2, xp:2, gold:5, desc:'每 6 秒治疗附近同伴，优先集火。' },
   ram:    { name:'攻城羊',   hp:350,  speed:0.19,  damage:55, leak:3, xp:3, gold:7, desc:'锤击时波及周围，避免前线过于密集。' },
   badger: { name:'山獾公爵', hp:4550, speed:0.13,  damage:55, leak:12, xp:8, gold:30, boss:true, desc:'盯上最前排的防线，红圈内的单位会受伤。' },
@@ -114,6 +122,7 @@ function offer(s,id) {
   return id
 }
 const lineups = {'1-1':4,'1-2':5,'2-1':6,'2-2':7,'3-1':8,'3-2':8}
+const unitIds=Object.keys(units),classicUnits=unitIds.slice(0,8)
 // A six-stage replay and a new battle can share an id but never their spawn table.
 function compile(stages) {
   return new Map(stages.map(level=>[level.id,{
@@ -138,12 +147,16 @@ const frostColor='#99eeff'
 
 export function create(level,rank=0,rules=4,team) {
   if(rules>=3&&!validTeam(team)) throw Error('invalid team')
+  const unlocked=rules>=3?team.units.slice():classicUnits.slice(0,lineups[level.id])
+  // Original decks keep the same eight cooldowns when replayed, even under rules 4.
+  const extended=unlocked.some(k=>!classicUnits.includes(k))
+  if(extended&&rules<4) throw Error('invalid legacy team')
   const id=rules>=3?team.hero:'hero',hp=heroes[id].hp
   const maxRank=rules>=4?levels.length:legacyLevels.length
   const s={
     levelId:level.id, rules, rank:clamp(Math.trunc(rank)||0,0,maxRank), time:0, coins:level.coins, hp:baseHp,maxHp:baseHp,kills:0,wave:1,
-    status:'play',offers:[],picked:[],unlocked:rules>=3?team.units.slice():Object.keys(units).slice(0,lineups[level.id]||8),
-    cd:Object.fromEntries(Object.keys(units).map(k=>[k,0])), towers:[],mobs:[],fx:[],focus:0,
+    status:'play',offers:[],picked:[],unlocked,
+    cd:Object.fromEntries((extended?unitIds:classicUnits).map(k=>[k,0])), towers:[],mobs:[],fx:[],focus:0,
     hero:{id,x:3.5,y:2.5,hp,maxHp:hp,level:1,xp:0,nextXp:6,deaths:0,cd:{q:0,e:0,r:0},respawn:0,
       swing:0,face:1,invuln:0,rest:0,attack:0,goal:null},
     cursor:0,serial:1,blasts:[],leaks:0
@@ -173,7 +186,7 @@ export function sellValue(tower) {
 }
 export function attackRange(s,tower) {
   const {type,row}=tower
-  const fog=type!=='guard' && !(type==='ranger'&&has(s,'sight')) && rowEffect(s,'fog',row)
+  const fog=type!=='guard' && !units[type].melee && !(type==='ranger'&&has(s,'sight')) && rowEffect(s,'fog',row)
   return units[type].range*(fog?0.62:1)
 }
 function fortify(s,u,full=false) {
@@ -518,6 +531,45 @@ function heroTick(s,input,dt) {
   damage(s,target,power,h.id!=='luna')
 }
 
+function meleeAttack(s,t,period,power) {
+  const spec=units[t.type],spear=t.type==='spear',hammer=t.type==='hammer'
+  const group=spear||hammer?[]:null
+  let target=null,priority=-1
+  for(const m of s.mobs) {
+    if(!alive(m)) continue
+    if(hammer) {
+      if(dist(t,m)>spec.range+1e-9) continue
+    } else if(m.row!==t.row||m.x<t.x-0.15||m.x>t.x+spec.range) continue
+    const air=isFlying(m.type)
+    if(air&&!spec.airMultiplier) continue
+    // Wing guards prefer flyers. Focus breaks ties within the same layer.
+    const score=(air?2:0)+(m.uid===s.focus?1:0)
+    if(!target||score>priority||score===priority&&m.x<target.x) {
+      target=m;priority=score
+    }
+    if(group) group.push(m)
+  }
+  if(!target) return
+  t.attack=period;t.swing=0.18;t.face=!spear&&target.x<t.x?-1:1
+  const air=isFlying(target.type),amount=spec.damage*power
+  let healed=0
+  if(group) {
+    for(const m of group) damage(s,m,amount,!hammer,spec.color)
+  } else {
+    const before=target.hp
+    damage(s,target,air?amount*spec.airMultiplier:amount,true,spec.color)
+    if(spec.lifesteal) {
+      // Only actual HP lost can be stolen. Armor and overkill both count.
+      healed=Math.min(t.maxHp-t.hp,Math.round((before-target.hp)*spec.lifesteal))
+      if(healed) heal(s,t,healed)
+    }
+  }
+  effect(s,'melee',t,0.26,spec.color,{
+    unit:t.type,tier:t.tier,radius:spec.range,target:target.uid,air,healed,
+    x2:spear?t.x+spec.range:target.x,y2:target.y
+  })
+}
+
 function operate(s,t,dt) {
   const spec=units[t.type],power=multiplier[t.tier]
   t.swing=dec(t.swing,dt)
@@ -530,8 +582,9 @@ function operate(s,t,dt) {
     text(s,t,'+'+income)
     return
   }
-  const radius=attackRange(s,t)
   const period=spec.period/(has(s,'echo')?1.2:1)
+  if(spec.melee) return meleeAttack(s,t,period,power)
+  const radius=attackRange(s,t)
   if(t.type==='priest') {
     let used=false
     for(const u of [s.hero,...s.towers]) {

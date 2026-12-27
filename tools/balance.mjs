@@ -1,9 +1,13 @@
 // 只通过公开指令游玩。禁用时间跳跃、改钱、读取未来出兵表等捷径。
 import {levels,legacyLevels} from '../src/levels.js'
 import {create, act, step, units, upgradeCost, skillLevel} from '../src/sim.js'
+import {draftTeam} from '../src/team.js'
 import {pathToFileURL} from 'node:url'
 
-export const sampleTeam={hero:'hero',units:['mill','ranger','guard','ember','frost','coil']}
+export function recommendedTeam(i){
+  const {hero,units}=draftTeam(i)
+  return {hero,units}
+}
 const modes = ['idle','casual','skilled']
 const rows = [2,1,3,0,4]
 const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y)
@@ -19,16 +23,24 @@ function plan(level,s,skilled) {
     layout.push({col,row,id})
   }
   add('mill',2,[0,1])
+  // The honey storehouse rewards finishing with at most one mill built.
+  const expand=skilled&&level!==levels[2]
   for(const row of rows){
     add('ranger',row,[1,2,0,3])
-    if(skilled && row===1) add('mill',0,[0,1])
-    if(skilled && row===0) add('mill',4,[0,1])
+    if(expand && row===1) add('mill',0,[0,1])
+    if(expand && row===0) add('mill',4,[0,1])
   }
-  if(!skilled) for(const r of rows) add('guard',r,[5,4,6])
+  // Rotate the selected melee defenders across the five lanes.
+  const front=s.unlocked.filter(id=>id==='guard'||units[id].melee)
+  const deployFront=()=>{
+    if(!front.length)return
+    for(const [i,r] of rows.entries()) add(front[i%front.length],r,[5,4,6])
+  }
+  if(!skilled) deployFront()
   for(const r of rows) add(s.unlocked.includes('ember') ? 'ember' : 'ranger',r,[2,3,1,0])
   if(skilled) {
     for(const r of [1,3]) add('coil',r,[4,3,5])
-    for(const r of rows) add('guard',r,[5,4,6])
+    deployFront()
     for(const r of rows) add('frost',r,[3,2,1,0])
     add('priest',2,[4,3])
   }
@@ -50,6 +62,11 @@ function deploy(s, layout, skilled, send) {
     if(s.cd[p.id]) return
     if(s.coins < units[p.id].cost) return
     if(send({type:'build',...p})) return
+  }
+  // Finish upgrading the archers with the sight perk before splitting funds again.
+  if(skilled&&s.picked.includes('sight')){
+    const ranger=existing.find(t=>t?.type==='ranger'&&t.tier<3)
+    if(ranger){improve(ranger);return}
   }
   for (const tier of [1,2]){
     for(const t of existing){
@@ -89,7 +106,7 @@ export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onComm
   if(!modes.includes(mode)) throw Error('Unknown mode '+mode)
   const skilled=mode==='skilled'
   const legacy=legacyLevels.includes(level)
-  const s=legacy?create(level,rank,team?3:2,team):create(level,rank,4,team||sampleTeam)
+  const s=legacy?create(level,rank,team?3:2,team):create(level,rank,4,team||recommendedTeam(levels.indexOf(level)))
   const build=plan(level,s,skilled)
   const moves={}
   let tick=0

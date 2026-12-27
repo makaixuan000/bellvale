@@ -117,10 +117,10 @@ function brief(i){
  ${run?'<p class="caution">开始新战斗将替换 '+levels[runIndex(run)].name+' 的中途存档。</p>':''}
  <div class="actions">${btn('map','选关')+(run?btn('resume','续玩原战局','blue'):'')+btn('prepare:'+i,'选择英雄与兵牌　▶','gold')}</div></div>`,'close',true)
 }
-function prepare(i){
+function prepare(i,melee=false){
  if(!canEnter(profile,i))return
  if(s&&s.status!=='play')map()
- draft=draftTeam(i,profile.team)
+ draft=draftTeam(i,profile.team,melee)
  renderTeam()
 }
 function renderTeam(){
@@ -147,11 +147,11 @@ function heroBook(id){
 }
 function help(){
  panel(`<div class="eyebrow">守铃人的第一课</div><h2>如何守住铃谷</h2><div class="help">
- <div><b>01　先建立防线</b>五位英雄任选一位，八张兵牌最多带六张。点兵牌${touch?'':'或按 1–6'}，再点空地部署。再点同一张牌取消。开局试试左侧磨坊，中路第二列放弓手。右侧会提前 7 秒提示来敌。</div>
- <div><b>02　你也是一名战士</b>${touch?'点空地移动，点敌人让全军优先集火。':'WASD 或右键地面移动，右键敌人让全军优先集火。'}点地会绕开障碍。近战普攻只打地面，技能能对空。阵亡 8 秒后归队。</div>
+ <div><b>01　先建立防线</b>五位英雄任选一位，十二张兵牌最多带六张。点兵牌${touch?'':'或按 1–6'}，再点空地部署。再点同一张牌取消。开局试试左侧磨坊，中路第二列放弓手。右侧会提前 7 秒提示来敌。</div>
+ <div><b>02　你也是一名战士</b>${touch?'点空地移动，点敌人让全军优先集火。':'WASD 或右键地面移动，右键敌人让全军优先集火。'}点地会绕开障碍。近战英雄的普攻只打地面，技能能对空。阵亡 8 秒后归队。</div>
  <div><b>03　把技能留给危险时刻</b>${touch?'第一、三招要点目标，第二招在身边生效。':'Q 和 R 瞄准指针，E 在身边生效。'}全队击杀帮英雄升级，1、2、4 级依次解锁三招。点英雄头像可试招。</div>
  <div><b>04　管理你的金币</b>每秒自然获得 2 金。点守军升级或出售，最高三阶，每阶都有新外观。${touch?'点「布阵」暂停。':'空格暂停布阵，Esc 打开菜单或取消选择。'}</div>
- <div><b>05　记住路上的标记</b>金色双倍赏金，橙色加速，紫雾缩短射程，蓝潮禁止部署。每局第 3、6、8 分钟可挑选祝福。</div>
+ <div><b>05　记住路上的标记</b>金色双倍赏金，橙色加速，紫雾缩短射程但不影响近战兵，蓝潮禁止部署。每局第 3、6、8 分钟可挑选祝福。</div>
  <div><b>06　带着徽章出发</b>零漏怪三星，漏 1–3 只两星，其余胜利一星。每首次通关一关，全军永久伤害 +2%。局内等级每关重置。</div></div>
  <div class="actions">${btn('book','战斗图鉴','blue')+btn(s?'pause':'close','知道了','gold')}</div>`,s?'pause':'close',true)
 }
@@ -163,9 +163,9 @@ function book(group=''){
   const stats=group?'生命 '+u.hp+' · 速度 '+u.speed+' 格/秒 · 漏扣 '+u.leak:tactics[k][0]+' · '+u.cost+' 金 · '+u.cd+' 秒'
   return `<article>${icon(k,83)}<div><b>${u.name}</b><i>${stats}</i>${u.desc}</div></article>`
  }).join('')
- const link=group?'':btn('guide:'+(s?.hero.id||'hero'),Object.keys(heroes).map(key=>icon(key,54)).join('')+'<b>英雄图鉴 · 试招</b>','heroLink')
- panel(`<h2>${group?'敌军图鉴':'战斗图鉴'}</h2>${tabs}<div class="book">${cards+link}</div>
- <div class="actions">${btn(group?'book':'enemy',group?'查看友军':'查看敌军','blue')+btn('forms:ranger','升阶图鉴','gold')+btn(s?'pause':'close','返回')}</div>`,s?'pause':'close',true)
+ const link=group?'':btn('guide:'+(s?.hero.id||'hero'),Object.keys(heroes).map(key=>icon(key,43)).join('')+'<b>英雄图鉴 · 试招</b>','heroLink')
+ panel(`<h2>${group?'敌军图鉴':'战斗图鉴'}</h2>${tabs}<div class="book">${cards}</div>
+ <div class="actions">${link+btn(group?'book':'enemy',group?'查看友军':'查看敌军','blue')+btn('forms:ranger','升阶图鉴','gold')+btn(s?'pause':'close','返回')}</div>`,s?'pause':'close',true)
 }
 function formBook(id){
  const u=units[id]
@@ -184,7 +184,7 @@ function formBook(id){
  panel(`<h2>升阶图鉴</h2>
   <div class="typeTabs" role="group" aria-label="守军种类">${tabs}</div>
   <div class="formCards">${cards}</div>
-  <div class="formNote">${id==='mill'?'磨坊每 10 秒产金一次。':''}图中为基础数值，未计入徽章和祝福。</div>
+  <div class="formNote">${u.melee?tactics[id][1]:id==='mill'?'磨坊每 10 秒产金一次。':''}图中为基础数值，未计入徽章和祝福。</div>
   <div class="actions">${btn('book','返回图鉴','blue')+btn(s?'pause':'close',s?'返回菜单':'完成','gold')}</div>`,'book',true)
 }
 function archive(){
@@ -333,7 +333,8 @@ function inspect(t){
  pop.hidden=false
 }
 const heroArt=['allies','items','heroes','frontier']
-const battleArt=i=>[...heroArt,'foes','field'+levels[i].chapter,'forms']
+const armyArt=[...heroArt,'melee']
+const battleArt=i=>[...armyArt,'foes','field'+levels[i].chapter,'forms']
 function preload(i){
  // A failed background request can be retried when the player enters the stage.
  loadArt(battleArt(i))?.catch(()=>{})
@@ -357,10 +358,10 @@ function waitForArt(files,code){
  return true
 }
 function action(code){
- const [op,id]=code.split(':'),i=Number(id)
+ const [op,id,preset]=code.split(':'),i=Number(id)
  const files=op==='start'?battleArt(i):op==='resume'?battleArt(battleIndex()):
-  op==='preview'?[...heroArt,'foes','field1']:['guide','prepare','book'].includes(op)?heroArt:
-  op==='forms'?['allies','items','forms']:op==='map'?['foes']:op==='enemy'?['foes','frontier']:
+  op==='preview'?[...heroArt,'foes','field1']:op==='guide'?heroArt:['prepare','book'].includes(op)?armyArt:
+  op==='forms'?['allies','items','forms','melee']:op==='map'?['foes']:op==='enemy'?['foes','frontier']:
   ['quick','brief'].includes(op)?['foes','frontier','items']:null
  if(files&&waitForArt(files,code))return
  if(op==='brief'||op==='prepare')preload(i)
@@ -374,12 +375,14 @@ function action(code){
   modal.querySelectorAll('.brief button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.code===code))
   return
  case 'brief':return brief(i)
- case 'prepare':return prepare(i)
+ case 'prepare':return prepare(i,preset==='melee')
  case 'formation':return renderTeam()
  case 'tab':draft.tab=id;modal.scrollTop=0;return renderTeam()
  case 'leader':draft.hero=id;return renderTeam()
  case 'troop':toggleUnit(draft,id);return renderTeam()
- case 'recommend':draft={...draftTeam(draft.i),hero:draft.hero,tab:'army'};return renderTeam()
+ case 'recommend':case 'melee':
+  draft={...draftTeam(draft.i,null,op==='melee'),hero:draft.hero,tab:'army'}
+  return renderTeam()
  case 'guide':return heroBook(id)
  case 'preview':return preview(id)
  case 'start':return start(i)
@@ -541,11 +544,11 @@ if(recovered)toast('战局记录损坏，已保留星级和挑战印记。',5200
 else if(!saveOK)toast('无法读取本地存档，请检查浏览器权限或导入备份。',5200)
 function openGalleryLink(){
  const link=window.location?.hash
- if(!['#forms','#team','#heroes','#map','#enemies'].includes(link)||screen!=='home')return
+ if(!['#melee','#forms','#team','#heroes','#map','#enemies'].includes(link)||screen!=='home')return
  // Treat the link as a shortcut. Refreshing during a later battle should show Resume.
  try{history.replaceState(null,'',location.href.split('#')[0])}
  catch{location.hash=''}
- action(({'#map':'map','#heroes':'guide:bear','#enemies':'enemy:air','#team':'prepare:'+Math.max(0,next()),'#forms':'forms:ranger'})[link])
+ action(({'#melee':'prepare:'+Math.max(0,next())+':melee','#map':'map','#heroes':'guide:bear','#enemies':'enemy:air','#team':'prepare:'+Math.max(0,next()),'#forms':'forms:ranger'})[link])
 }
 window.addEventListener('hashchange',openGalleryLink)
 openGalleryLink()

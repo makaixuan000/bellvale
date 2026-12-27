@@ -19,7 +19,7 @@ export function bundle(){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const target=new URL('dist/',base)
  mkdirSync(new URL('assets/',target),{recursive:true})
- for(const name of ['style.css','portrait.css','assets/valley.mp3',...['allies','forms','heroes','frontier','foes','items','cover','field1','field2','field3'].map(n=>'assets/'+n+'.webp')]){
+ for(const name of ['style.css','portrait.css','assets/valley.mp3',...['allies','forms','heroes','frontier','melee','foes','items','cover','field1','field2','field3'].map(n=>'assets/'+n+'.webp')]){
   copyFileSync(new URL(name,base),new URL(name,target))
  }
  writeFileSync(new URL('index.html',target),bundle())
