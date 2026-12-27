@@ -1,7 +1,7 @@
 // Save only inputs. Resume deterministically with the same 30 Hz game simulation.
 // Never use imported text as HTML, JS code or arbitrary object paths.
 import {levels} from './levels.js'
-import {create,act,step} from './sim.js'
+import {create,act,step,validTeam} from './sim.js'
 const key='bellvale.v1'
 export function fresh(){return {v:1,stars:[0,0,0,0,0,0],seals:Array(6).fill(false),audio:true,run:null}}
 export const rankOf=p=>p.stars.filter(Boolean).length
@@ -28,7 +28,10 @@ export function restore(p){
  const r=p.run
  const rank=rankOf(p)
  if(!r||!between(r.i,0,Math.min(5,rank))||!between(r.tick,0,36000)||!Array.isArray(r.log)||r.log.length>65000)throw Error('invalid run')
- if(Object.keys(r).length!==(r.rules===2?4:3))throw Error('invalid rules')
+ // The recorded roster belongs to the run. Changing a preferred team later
+ // must never change an in-progress replay or the original fixed decks.
+ const expectedFields=r.rules===3?5:r.rules===2?4:!Object.hasOwn(r,'rules')?3:0
+ if(!expectedFields||Object.keys(r).length!==expectedFields||(r.rules===3&&!validTeam(r.team)))throw Error('invalid rules')
  const cached=prepared.get(r)
  if(cached){
   prepared.delete(r)
@@ -39,7 +42,7 @@ export function restore(p){
   if(!Array.isArray(entry)||entry.length!==2||!between(entry[0],previous,r.tick)||!validCommand(entry[1]))throw Error('invalid log')
   previous=entry[0]
  }
- const s=create(levels[r.i],rank,r.rules??1),v={dx:0,dy:0}
+ const s=create(levels[r.i],rank,r.rules??1,r.team),v={dx:0,dy:0}
  let j=0
  for(let t=0;t<=r.tick;t++){
   while(j<r.log.length&&r.log[j][0]===t){
@@ -62,7 +65,12 @@ function decode(raw){
  const p=JSON.parse(raw)
  if(!p||p.v!==1||!Array.isArray(p.stars)||p.stars.length!==6||p.stars.some((a,i)=>!between(a,0,3)||(i>0&&a>0&&!p.stars[i-1]))||typeof p.audio!=='boolean')throw Error('format')
  if(!Array.isArray(p.seals)||p.seals.length!==6||p.seals.some((a,i)=>typeof a!=='boolean'||(a&&!p.stars[i])))throw Error('seals')
- return {v:1,stars:p.stars,seals:p.seals,audio:p.audio,run:p.run}
+ const profile={v:1,stars:p.stars,seals:p.seals,audio:p.audio,run:p.run}
+ if(Object.hasOwn(p,'team')){
+  if(!validTeam(p.team))throw Error('invalid team')
+  profile.team=p.team
+ }
+ return profile
 }
 export function parseSave(raw){
  const p=decode(raw)
@@ -89,10 +97,13 @@ export const goals=[
  '前三分钟内，在五路都部署过弓手',
  '全局至多建造一次磨坊',
  '在五路都部署过霜法师',
- '铃骑士全程不倒下',
- '七种常驻守军各部署至少一次',
- '零漏怪，且闪击、霜钟、落星各用至少五次'
+ '英雄全程不倒下',
+ '六种常驻守军各部署至少一次',
+ '零漏怪，且 Q、E、R 各用至少五次'
 ]
+export function goalFor(i,rules=3){
+ return i===4&&rules!==3?'七种常驻守军各部署至少一次':goals[i]
+}
 export function achieved(i,s,log){
  if(s.status!=='win')return false
  const builds=log.filter(([,c])=>c.type==='build')
@@ -102,7 +113,7 @@ export function achieved(i,s,log){
  case 1:return builds.filter(([,c])=>c.id==='mill').length<=1
  case 2:return rows('frost')===5
  case 3:return s.hero.deaths===0
- case 4:return new Set(builds.map(([,c])=>c.id).filter(id=>id!=='bomb')).size===7
+ case 4:return new Set(builds.map(([,c])=>c.id).filter(id=>id!=='bomb')).size===(s.rules===3?6:7)
  case 5:return !s.leaks&&['q','e','r'].every(k=>log.filter(([,c])=>c.type==='skill'&&c.id===k).length>=5)
  default:return false
  }

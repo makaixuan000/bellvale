@@ -1,7 +1,8 @@
 import {levels} from './levels.js'
-import {create,step,act,skills,units,enemies,perks,upgradeCost,sellValue,multiplier} from './sim.js'
+import {step,act,heroes,skillLevel,validTeam,units,enemies,perks,upgradeCost,sellValue,multiplier} from './sim.js'
 import {draw,icon,paintIcons,pointer,loadArt,targetAt,forms} from './art.js'
-import {read,persist,fresh,restore,parseSave,rankOf,goals,achieved} from './save.js'
+import {read,persist,fresh,restore,parseSave,rankOf,goals,goalFor,achieved} from './save.js'
+import {draftTeam,toggleUnit,teamMarkup,unitInfo,previewMarkup,playPreview,tactics,moves} from './team.js'
 
 const $=id=>document.getElementById(id)
 const chapters=['晴铃果园','暮光密林','潮汐群岛'],foes=['badger','moth','crab']
@@ -14,6 +15,7 @@ let recovered=false
 let profile=read(()=>{recovered=true}),saveOK=!!profile
 profile??=fresh()
 let s,l,spawnList,chosen='',pin=null,hover={x:-2,y:-2},aim={x:5.5,y:2.5},keys=new Set(),v={dx:0,dy:0},speed=1,tactical=false,screen='home',acc=0
+let draft,skills,previewHero,previewBack,unlockedLevel
 let timer,ctx,pending=null,lastFrame=0,dirty=true,promotion=null
 const show=(id,yes)=>$(id).hidden=!yes
 const html=(el,str)=>{el.innerHTML=str;paintIcons(el)}
@@ -84,18 +86,46 @@ function brief(i){
  // Closing the next stage preview must return to the map, never a completed battle.
  if(s?.status==='win')map()
  const m=levels[i],types=[...new Set(m.waves.flatMap(w=>w.spawns.map(a=>a.type)))]
- const run=profile.run,unlocked=create(m).unlocked,now=i>0?unlocked.filter(k=>!create(levels[i-1]).unlocked.includes(k)):unlocked
+ const run=profile.run
  panel(`<div class="eyebrow">${chapters[m.chapter-1]}　/　${m.id}　·　10 波　约 10 分钟</div>
  <h2>${m.name}</h2><p>${m.story}</p><div class="brief">${types.map(k=>'<div>'+icon(k,85)+enemies[k].name+'</div>').join('')}</div>
- <div class="info"><b>侦察报告　</b>${m.hint}<br><b>本关${i?'新增':'兵种'}　</b>${now.map(k=>units[k].name).join('、')||'全兵种集结，优先保住后排。'}<br><b>守卫目标　</b>敌人从右侧入侵，守住左侧铃塔。零漏怪获三星。<br><b>额外挑战　</b>${goals[i]}并通关。${profile.seals[i]?" ✦ 已达成":""}</div>
+ <div class="info"><b>侦察报告　</b>${m.hint}<br><b>出战阵容　</b>从 3 位英雄中选 1 位，自由携带 1 至 6 张兵牌。<br><b>守卫目标　</b>敌人从右侧入侵，守住左侧铃塔。零漏怪获三星。<br><b>额外挑战　</b>${goals[i]}并通关。${profile.seals[i]?" ✦ 已达成":""}</div>
  ${run?'<p style="color:#a33b19">开始新战斗将替换 '+levels[run.i].name+' 的中途存档。</p>':'<p>点兵牌再点空地部署　·　'+(touch?'点敌人集火　·　点布阵暂停':'WASD 移动　·　空格暂停布阵')+'</p>'}
- <div class="actions">${btn('map','选关')+(run?btn('resume','续玩原战局','blue'):'')+btn('start:'+i,run?'替换并开战':'进入战场　▶','gold')}</div>`,'close',true)
+ <div class="actions">${btn('map','选关')+(run?btn('resume','续玩原战局','blue'):'')+btn('prepare:'+i,'选择英雄与兵牌　▶','gold')}</div>`,'close',true)
+}
+function prepare(i){
+ if(i>rank()||!levels[i])return
+ if(s&&s.status!=='play')map()
+ draft=draftTeam(i,profile.team)
+ renderTeam()
+}
+function renderTeam(){
+ previewHero=draft.hero;previewBack='formation'
+ const back=s?'pause':'brief:'+draft.i
+ const scroll=modal.querySelector('.formation')?modal.scrollTop:0
+ panel(teamMarkup(draft,profile.run,touch),back,true)
+ modal.scrollTop=scroll
+}
+function preview(id){
+ panel(previewMarkup(previewHero,id,previewBack),previewBack,true)
+ playPreview($('arena'),previewHero,id,reduced?.matches)
+}
+function heroBook(id){
+ previewHero=id;previewBack='guide:'+id
+ const u=heroes[id]
+ const tabs=Object.entries(heroes).map(([k,h])=>`<button class="typeTab" data-code="guide:${k}" aria-pressed="${id===k}">${h.name}</button>`).join('')
+ panel(`<h2>英雄图鉴</h2><div class="typeTabs">${tabs}</div>
+ <div class="guide"><div>${icon(id,224)}<h3>${u.name} · ${u.role}</h3><p>${u.desc}</p>
+ <b>生命 ${u.hp}　射程 ${u.range} 格　普攻 ${u.damage} / ${u.period} 秒</b></div>
+ ${moves(u)}</div>
+ <div class="formNote">${s&&s.hero.id===id?'当前等级 '+s.hero.level+'　经验 '+s.hero.xp+' / '+s.hero.nextXp+'　·　':''}全队击杀获得经验，每局从 1 级开始。</div>
+ <div class="actions">${btn('book','战斗图鉴','blue')+btn('close',s?'返回战场':'返回主菜单','gold')}</div>`,'book',true)
 }
 function help(){
  panel(`<div class="eyebrow">守铃人的第一课</div><h2>如何守住铃谷</h2><div class="help">
- <div><b>01　先建立防线</b>点兵牌${touch?'':'或按 1–8'}，再点空地部署。再点同一张牌取消。开局试试左侧磨坊，中路第二列放弓手。右侧会提前 7 秒提示来敌。</div>
+ <div><b>01　先建立防线</b>点兵牌${touch?'':'或按 1–6'}，再点空地部署。再点同一张牌取消。开局试试左侧磨坊，中路第二列放弓手。右侧会提前 7 秒提示来敌。</div>
  <div><b>02　你也是一名战士</b>${touch?'点空地移动，点敌人让全军优先集火。':'WASD 或右键地面移动，右键敌人让全军优先集火。'}英雄进入射程自动攻击，阵亡 8 秒后归队。</div>
- <div><b>03　把技能留给危险时刻</b>${touch?'点闪击或落星，再点目标位置。霜钟会立即减速身边的敌人。':'Q 向指针冲刺，E 范围减速，R 在指针处落星。也可点击技能施放。'}避开首领的红圈。</div>
+ <div><b>03　把技能留给危险时刻</b>${touch?'第一、三招要点目标，第二招在身边生效。':'Q 和 R 瞄准指针，E 在身边生效。'}全队击杀帮英雄升级，1、2、4 级依次解锁三招。点英雄头像可试招。</div>
  <div><b>04　管理你的金币</b>每秒自然获得 2 金。点守军升级或出售，最高三阶，每阶都有新外观。${touch?'点「布阵」暂停。':'空格暂停布阵，Esc 打开菜单或取消选择。'}</div>
  <div><b>05　记住路上的标记</b>金色双倍赏金，橙色加速，紫雾缩短射程，蓝潮禁止部署。每局第 3、6、8 分钟可挑选祝福。</div>
  <div><b>06　带着徽章出发</b>零漏怪三星，漏 1–3 只两星，其余胜利一星。每首次通关一关，全军永久伤害 +2%。局内等级每关重置。</div></div>
@@ -103,7 +133,7 @@ function help(){
 }
 function book(enemy=false){
  const list=enemy?enemies:units
- panel(`<h2>战斗图鉴</h2><div class="book">${Object.entries(list).map(([k,u])=>`<article>${icon(k,83)}<div><b>${u.name}</b><i>${enemy?'基础生命 '+u.hp+' · 漏扣 '+u.leak:u.cost+' 金 · '+u.cd+' 秒冷却'}</i>${u.desc}</div></article>`).join('')}${enemy?'':'<article>'+icon('hero',83)+'<div><b>铃骑士</b><i>自动攻击 · 射程 2.6 格</i>全队击杀助你升级。脱战后会自动回血。</div></article>'}</div>
+ panel(`<h2>战斗图鉴</h2><div class="book">${Object.entries(list).map(([k,u])=>`<article>${icon(k,83)}<div><b>${u.name}</b><i>${enemy?'基础生命 '+u.hp+' · 漏扣 '+u.leak:tactics[k][0]+' · '+u.cost+' 金 · '+u.cd+' 秒'}</i>${u.desc}</div></article>`).join('')}${enemy?'':btn('guide:'+(s?.hero.id||'hero'),icon('hero',70)+icon('flame',70)+icon('luna',70)+'<b>英雄图鉴 · 试招</b>','heroLink')}</div>
  <div class="actions">${btn(enemy?'book':'enemy',enemy?'查看友军':'查看敌军','blue')+btn('forms:ranger','升阶图鉴','gold')+btn(s?'pause':'close','返回')}</div>`,s?'pause':'close',true)
 }
 function formBook(id){
@@ -135,21 +165,25 @@ function archive(){
 function start(i,resume=false){
  if(!resume){
   if(i>rank()||!levels[i])return
-  profile.run={i,rules:2,tick:0,log:[]}
+  if(!draft||draft.i!==i||draft.swap)return
+  const team={hero:draft.hero,units:[...draft.units]}
+  if(!validTeam(team))return
+  profile.team=team
+  profile.run={i,rules:3,team,tick:0,log:[]}
  }
  const r=profile.run
  if(!r)return
  const result=restore(profile);s=result.s;v=result.v;l=levels[r.i];spawnList=l.waves.flatMap(w=>w.spawns)
+ skills=heroes[s.hero.id].skills;unlockedLevel=s.hero.level
  screen='battle';speed=1;tactical=false;promotion=null;clearPick();close();show('notice',false);save();page.hidden=true;battle.hidden=false
  hover={x:-2,y:-2};aim={x:5.5,y:2.5}
  html($('hud'),`<h3>${l.id}　${l.name}</h3><div class="meter">${icon("gold",36)}<span id="coins"></span></div>
  <div class="meter">${icon("heart",36)}<span id="hp"></span></div><div class="wave"><div id="wave"></div><div class="track"><i id="progress"></i></div></div>
  <div class="meter" id="clock"></div>${btn('speed','1×','btn small')+btn('tactical','Ⅱ 布阵','blue small')+btn('pause','菜单','btn small')}`)
- html($('deck'),`<div class="hero">${icon('hero',79)}<b id="level"></b><div class="track"><i id="health"></i></div><div class="track xp"><i id="xp"></i></div></div>
- <div class="hand">${Object.keys(units).map((k,j)=>s.unlocked.includes(k)?
- '<button class="card" data-code="card:'+k+'" data-hint="'+k+'"><small>'+(j+1)+'</small>'+icon(k,74)+'<strong>'+units[k].name+'</strong><span>✦ '+units[k].cost+'</span><b class="cool" hidden></b></button>':
- '<div class="slot">'+icon(k,61)+'<span>'+levels[j-3].id+' 解锁</span></div>').join('')}</div>
- <div><div class="row" style="gap:9px">${Object.entries(skills).map(([k,u])=>'<button class="skill" data-code="skill:'+k+'" data-hint="'+k+'"><small>'+k.toUpperCase()+'</small>'+icon(k,60)+u.name+'<b class="cool" hidden></b></button>').join('')}</div><div class="deckhint">${touch?'点空地移动 · 点敌人集火':'WASD 移动 · 右键集火'}</div></div>`)
+ html($('deck'),`<div class="hero"><button data-code="guide:${s.hero.id}" class="heroPortrait" aria-label="${heroes[s.hero.id].name} · 查看英雄与试招">${icon(s.hero.id,79)}</button><b id="level"></b><div class="track"><i id="health"></i></div><div class="track xp"><i id="xp"></i></div></div>
+ <div class="hand${s.unlocked.length<=6?' compact':''}">${s.unlocked.map((k,j)=>
+ '<button class="card" data-code="card:'+k+'" data-hint="'+k+'"><small>'+(j+1)+'</small>'+icon(k,74)+'<strong>'+units[k].name+'</strong><span>✦ '+units[k].cost+'</span><b class="cool" hidden></b></button>').join('')}</div>
+ <div><div class="row" style="gap:9px">${Object.entries(skills).map(([k,u])=>'<button class="skill" data-code="skill:'+k+'" data-hint="'+k+'"><small>'+k.toUpperCase()+'</small>'+icon(u.icon,60)+u.name+'<b class="cool" hidden></b></button>').join('')}</div><div class="deckhint">${touch?'点空地移动 · 点敌人集火':'WASD 移动 · 右键集火'}</div></div>`)
  refresh()
  if(s.status==='choice')offer()
  else if(resume)togglePlanning()
@@ -162,13 +196,13 @@ function togglePlanning(){
 function pause(){
  if(!s||s.status!=='play')return
  save();panel(`<div class="eyebrow">${l.name}　·　${clock(s.time)}　·　第 ${s.wave} 波</div><h2>战斗暂停</h2>
- <p>已获祝福　${s.picked.map(k=>perks[k].name).join('、')||'暂无'}<br>挑战 · ${goals[levels.indexOf(l)]}<br>${saveOK?'战局已保存':'存档不可用，请返回主菜单导出'}</p>
+ <p>已获祝福　${s.picked.map(k=>perks[k].name).join('、')||'暂无'}<br>挑战 · ${goalFor(levels.indexOf(l),s.rules)}<br>${saveOK?'战局已保存':'存档不可用，请返回主菜单导出'}</p>
  <div class="actions">${btn('help','玩法')+btn('book','图鉴')+btn('sound',soundLabel())}</div>
- <div class="actions">${btn('home','回主菜单')+btn('restart','重开本关','brick')+btn('close',tactical?'继续布阵':'继续战斗','gold')}</div>`,'close')
+ <div class="actions">${btn('home','回主菜单')+btn('restart','重新配队','brick')+btn('close',tactical?'继续布阵':'继续战斗','gold')}</div>`,'close')
 }
 function offer(){
  save();panel(`<div class="eyebrow">战斗暂停　·　${touch?'点选一项祝福':'点击或按 1 / 2 / 3 选择'}，效果持续至本局结束</div><h2>铃塔的第${'一二三'[s.picked.length]}次祝福</h2>
- <div class="row">${s.offers.map((k,i)=>btn('perk:'+k,''+icon([['gold','ranger','q'],['guard','r','bell'],['mill','ember','heart']][s.picked.length][i],76)+'<b>'+perks[k].name+'</b>'+perks[k].desc,'choice')).join('')}</div>`,'',true)
+ <div class="row">${s.offers.map(k=>btn('perk:'+k,''+icon(({purse:'gold',sight:'ranger',sprint:skills.q.icon,armor:'guard',arcane:skills.r.icon,echo:'bell',forge:'mill',hunter:'ember',shield:'heart',focus:s.hero.id,vigor:'heart',haste:'q'})[k],76)+'<b>'+perks[k].name+'</b>'+perks[k].desc,'choice')).join('')}</div>`,'',true)
 }
 function end(){
  const i=levels.indexOf(l),won=s.status==='win',n=won?(s.leaks===0?3:s.leaks<=3?2:1):0,first=!profile.stars[i]
@@ -178,8 +212,8 @@ function end(){
  panel(`<div class="eyebrow">${l.id}　·　${l.name}</div>
  <h2>${won?i===5?'铃谷重归安宁':'守卫成功':'铃塔失守'}</h2>${won?'<div style="font-size:50px;margin-bottom:20px">'+stars(n)+'</div>':''}
  <div class="row">${[[clock(s.time),'战斗时间'],[s.kills,'击杀'],[s.leaks,'漏怪'],['Lv.'+s.hero.level,'英雄等级']].map(([a,b])=>'<div class="stat"><b>'+a+'</b>'+b+'</div>').join('')}</div>
- <p>${won?(first?'徽章 +1，今后全军伤害 +2%。':'已保留最佳星级。')+(i===5?'可重玩各关，挑战 18 星。':'下一站 · '+levels[i+1].name):l.hint}<br>${bonus?"✦ 获得挑战印记":"挑战目标"}　${goals[i]}</p>
- <div class="actions">${btn('map','返回选关')+btn('start:'+i,'再来一局','blue')+(won&&i<5?btn('brief:'+(i+1),'下一关','gold'):'')}</div>`)
+ <p>${won?(first?'徽章 +1，今后全军伤害 +2%。':'已保留最佳星级。')+(i===5?'可重玩各关，挑战 18 星。':'下一站 · '+levels[i+1].name):l.hint}<br>${bonus?"✦ 获得挑战印记":"挑战目标"}　${goalFor(i,s.rules)}</p>
+ <div class="actions">${btn('map','返回选关')+btn('prepare:'+i,'重新配队','blue')+(won&&i<5?btn('brief:'+(i+1),'下一关','gold'):'')}</div>`)
 }
 function log(c){profile.run.log.push([profile.run.tick,c])}
 function send(c){
@@ -192,7 +226,7 @@ function send(c){
  else if(tactical||c.type==='perk')save()
 }
 function select(id){
- if(!s.unlocked.includes(id)){toast('此兵种尚未解锁');return}
+ if(!s.unlocked.includes(id))return toast('该位置没有兵牌')
  const was=id===chosen;clearPick()
  if(was)return
  if(s.cd[id])return toast(units[id].name+'冷却中，还需 '+Math.ceil(s.cd[id])+' 秒')
@@ -200,6 +234,8 @@ function select(id){
  chosen=id
 }
 function skill(k,quick){
+ const need=skillLevel(s,k)
+ if(s.hero.level<need)return toast(skills[k].name+' · 英雄 '+need+' 级解锁　经验 '+s.hero.xp+' / '+s.hero.nextXp)
  if(tactical){toast('继续战斗后才能释放技能');return}
  if(s.hero.respawn)return toast('英雄正在复活')
  if(s.hero.cd[k])return toast(skills[k].name+'冷却中，还需 '+Math.ceil(s.hero.cd[k])+' 秒')
@@ -217,8 +253,8 @@ function forecast(w){
  if(next)hints.push(Math.ceil(next.at-s.time)+' 秒后'+describe(next))
  if(!event&&!next){
   if(chosen)hints.push(skills[chosen]?'点目标位置释放'+skills[chosen].name:units[chosen].name+' · '+units[chosen].desc)
-  else if(l===levels[0]&&s.time<26&&!s.towers.length)hints.push('点下方磨坊，再点最左一列的空地')
-  else if(l===levels[0]&&s.time<26&&!s.towers.some(a=>a.type==='ranger'))hints.push('点弓手，再点中路第二列')
+  else if(l===levels[0]&&s.time<26&&s.unlocked.includes('mill')&&!s.towers.length)hints.push('点下方磨坊，再点最左一列的空地')
+  else if(l===levels[0]&&s.time<26&&s.unlocked.includes('ranger')&&!s.towers.some(a=>a.type==='ranger'))hints.push('点弓手，再点中路第二列')
   else if(s.wave===10&&s.cursor===spawnList.length)hints.push('最后一批已出动 · 剩余 '+s.mobs.length+' 名敌人')
   else hints.push(w.hint)
  }
@@ -232,12 +268,19 @@ function refresh(){
  set('wave',s.wave+' / 10　'+w.name)
  $('progress').style.width=Math.min(100,100*s.time/spawnList.at(-1).t)+'%'
  $('health').style.width=h.hp/h.maxHp*100+'%';$('xp').style.width=h.xp/h.nextXp*100+'%'
- for(const b of $('deck').querySelectorAll('button')){
+ if(h.level>unlockedLevel){
+  const gained=Object.entries(skills).filter(([k])=>skillLevel(s,k)>unlockedLevel&&skillLevel(s,k)<=h.level)
+  if(gained.length)toast('✦ 英雄 '+h.level+' 级　解锁 '+gained.map(([k,a])=>a.name+' ('+k.toUpperCase()+')').join('、'),2600)
+  unlockedLevel=h.level
+ }
+ for(const b of $('deck').querySelectorAll('[data-hint]')){
   const k=b.dataset.hint,u=units[k],cd=Math.ceil(u?s.cd[k]:h.cd[k])
   b.classList.toggle('selected',k===chosen);b.classList.toggle('dim',!!u&&s.coins<u.cost)
-  const a=b.querySelector('.cool')
-  if(a.hidden!==!cd)a.hidden=!cd
-  if(cd&&a.textContent!==String(cd))a.textContent=cd
+  const a=b.querySelector('.cool'),need=u?0:skillLevel(s,k)
+  const locked=h.level<need,label=locked?need+' 级':cd?String(cd):''
+  b.classList.toggle('locked',locked)
+  if(a.hidden!==!label)a.hidden=!label
+  if(a.textContent!==label)a.textContent=label
  }
  set('forecast',forecast(w))
  if(pin&&!s.towers.includes(pin))clearPick()
@@ -257,7 +300,8 @@ function inspect(t){
  </div><div class="actions">${upgrade+btn('sell','出售 '+sellValue(t)+' 金','brick small')}</div>`)
  pop.hidden=false
 }
-const battleArt=i=>['foes','allies','items','field'+levels[i].chapter,'forms']
+const heroArt=['allies','items','heroes']
+const battleArt=i=>[...heroArt,'foes','field'+levels[i].chapter,'forms']
 function preload(i){
  // A failed background request can be retried when the player enters the stage.
  loadArt(battleArt(i))?.catch(()=>{})
@@ -283,19 +327,28 @@ function waitForArt(files,code){
 function action(code){
  const [op,id]=code.split(':'),i=Number(id)
  const files=op==='start'?battleArt(i):op==='resume'?battleArt(profile.run.i):
-  op==='forms'?['allies','items','forms']:op==='book'?['allies']:['map','quick','brief','enemy'].includes(op)?['foes']:null
+  op==='preview'?[...heroArt,'foes','field1']:['guide','prepare','book'].includes(op)?heroArt:
+  op==='forms'?['allies','items','forms']:['map','quick','brief','enemy'].includes(op)?['foes']:null
  if(files&&waitForArt(files,code))return
- if(op==='brief')preload(i)
+ if(op==='brief'||op==='prepare')preload(i)
  if(op==='quick'&&rank()<6)preload(rank())
  switch(op){
  case 'home':return home()
  case 'map':return map()
  case 'quick':return rank()===6?map():brief(rank())
  case 'brief':return brief(i)
+ case 'prepare':return prepare(i)
+ case 'formation':return renderTeam()
+ case 'tab':draft.tab=id;modal.scrollTop=0;return renderTeam()
+ case 'leader':draft.hero=id;return renderTeam()
+ case 'troop':toggleUnit(draft,id);return renderTeam()
+ case 'recommend':draft={...draftTeam(draft.i),hero:draft.hero,tab:'army'};return renderTeam()
+ case 'guide':return heroBook(id)
+ case 'preview':return preview(id)
  case 'start':return start(i)
  case 'resume':return start(0,true)
  case 'pause':return pause()
- case 'restart':return panel('<h2>重新开始本关？</h2><p>本局的部署和祝福将重置，过关记录保留。</p><div class="actions">'+btn('pause','取消')+btn('start:'+levels.indexOf(l),'确认重开','brick')+'</div>','pause')
+ case 'restart':return action('prepare:'+levels.indexOf(l))
  case 'close':return close()
  case 'book':return book()
  case 'forms':return formBook(id)
@@ -318,9 +371,26 @@ function action(code){
  case 'perk':close();return send({type:'perk',id})
  }
 }
+// Touch players can inspect a card without changing the roster.
+let heldCard,holdTimer
+modal.addEventListener('pointerdown',e=>{
+ heldCard=null;clearTimeout(holdTimer)
+ const b=e.target.closest('[data-code^="troop:"]')
+ if(!b||e.pointerType!=='touch')return
+ holdTimer=setTimeout(()=>{
+  if(!b.isConnected)return
+  heldCard=b
+  draft.detail=b.dataset.code.split(':')[1]
+  $('unitInfo').innerHTML=unitInfo(draft.detail)
+  sound(620)
+ },380)
+})
+for(const event of ['pointerup','pointercancel'])modal.addEventListener(event,()=>clearTimeout(holdTimer))
+modal.addEventListener('contextmenu',e=>{if(e.target.closest('.armyPicks'))e.preventDefault()})
 document.addEventListener('click',e=>{
  if(!$('loading').hidden)return
  const b=e.target.closest('button[data-code]');if(!b||b.disabled||(mask()&&!modal.contains(b)))return
+ if(b===heldCard){heldCard=null;return}
  b.blur();audio();sound();action(b.dataset.code)
 })
 $('import').onchange=async e=>{
@@ -332,10 +402,16 @@ $('import').onchange=async e=>{
   pending=p;panel('<h2>导入这份进度？</h2><p>通关 '+rankOf(p)+' / 6　·　'+(p.run?levels[p.run.i].name+' '+clock(p.run.tick/30):'无进行中战局')+'<br>将替换本地档案。可先返回导出原存档。</p><div class="actions">'+btn('archive','返回')+btn('replace','确认替换','brick')+'</div>','archive')
  }catch{toast('存档格式不正确、版本不符或文件过大。原进度保留。',3500)}
 }
+function describeUnit(e){
+ const b=e.target.closest('[data-code^="troop:"]')
+ if(b)$('unitInfo').innerHTML=unitInfo(b.dataset.code.split(':')[1])
+}
+modal.addEventListener('pointerover',e=>{if(e.pointerType!=='touch')describeUnit(e)})
+modal.addEventListener('focusin',describeUnit)
 $('deck').addEventListener('pointerover',e=>{
- const b=e.target.closest('button');if(!b||mask()||e.pointerType==='touch'||!$('notice').hidden)return
+ const b=e.target.closest('[data-hint]');if(!b||mask()||e.pointerType==='touch'||!$('notice').hidden)return
  const id=b.dataset.hint,u=units[id]||skills[id]
- $('tip').innerHTML='<b>'+u.name+' · 冷却 '+u.cd+' 秒</b><br>'+u.desc
+ $('tip').innerHTML='<b>'+u.name+' · '+(units[id]?tactics[id][0]:skillLevel(s,id)+' 级解锁')+' · 冷却 '+u.cd+' 秒</b><br>'+u.desc
  $('tip').style.left=Math.max(15,Math.min(1060,b.offsetLeft+b.offsetWidth/2-170))+'px';show('tip',true)
 })
 $('deck').addEventListener('pointerout',e=>{if(!e.target.closest('button')?.contains(e.relatedTarget))show('tip',false)})
@@ -427,10 +503,12 @@ home();show('loading',false)
 if(recovered)toast('战局记录损坏，已保留星级和挑战印记。',5200)
 else if(!saveOK)toast('无法读取本地存档，请检查浏览器权限或导入备份。',5200)
 function openGalleryLink(){
- if(window.location?.hash!=='#forms'||screen!=='home')return
+ const link=window.location?.hash
+ if(!['#forms','#team','#heroes'].includes(link)||screen!=='home')return
  // Treat the link as a shortcut. Refreshing during a later battle should show Resume.
- if(location.protocol!=='file:')history.replaceState(null,'',location.pathname+location.search)
- action('forms:ranger')
+ try{history.replaceState(null,'',location.href.split('#')[0])}
+ catch{location.hash=''}
+ action(link==='#heroes'?'guide:hero':link==='#team'?'prepare:'+(rank()%levels.length):'forms:ranger')
 }
 window.addEventListener('hashchange',openGalleryLink)
 openGalleryLink()

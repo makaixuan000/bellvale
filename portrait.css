@@ -77,6 +77,46 @@
   .choice canvas {grid-row:1/3}
   .stat {padding:10px 2px;font-size:.88em}
 
+  .panel:has(.formation),.panel:has(#arena){padding:15px 9px 16px;width:min(100%,650px)}
+  .formation h2{font-size:1.55em;margin:0 0 8px}
+  .formation h2 span{font-size:.67em;padding:0 0 0 4px}
+  .teamTabs{display:flex;margin-bottom:9px}
+  .teamTabs .typeTab{font-size:.98em}
+  .heroes .troops,.army .captains,.heroes .depart,.heroes .recommend{display:none}
+  .heroes .nextPick{display:block}
+  .roster{grid-template-columns:1fr;font-size:clamp(12px,3.42vw,18px)}
+  .roster section{border-radius:13px;padding:0 6px 8px}
+  .rosterTitle{border-radius:12px 12px 0 0;margin:-2px -8px 8px;padding:6px 4px;justify-content:center}
+  .rosterTitle b{display:none}
+  .heroPicks,.armyPicks{gap:6px 4px}
+  .heroPicks button,.armyPicks button{border-radius:10px;border-width:2px;gap:0;padding:5px 0;box-shadow:0 2px #966031}
+  .heroPicks [aria-pressed=true],.armyPicks [aria-pressed=true]{box-shadow:0 2px #20554e}
+  .heroPicks canvas{width:min(20vw,11dvh,125px)!important;height:auto!important}
+  .armyPicks canvas{width:min(15vw,8dvh,90px)!important;height:auto!important}
+  .heroPicks b,.armyPicks b{font-size:1.1em}
+  .heroPicks span,.armyPicks span,.armyPicks strong{font-size:.95em}
+  .heroPicks [aria-pressed=true]::after,.armyPicks small{width:1.55em;height:1.55em;font-size:1em;line-height:1.55}
+  .heroBio{margin:8px 0;min-height:0}
+  .heroBio div{font-size:1em}
+  .moves{gap:5px}
+  .moves button,.guide .moves button{padding:5px 4px;min-height:0;gap:5px;border-width:1px;border-radius:10px}
+  .moves button canvas{width:min(10vw,64px)!important;height:auto!important}
+  .moves strong{font-size:.91em}
+  .unitInfo{font-size:1.04em;padding:9px;margin-top:10px;min-height:0;border-radius:10px}
+  .baseStats{gap:3px 9px}
+  .teamFooter{margin-top:11px;flex-wrap:wrap;gap:7px;font-size:clamp(12px,3.4vw,17px)}
+  .teamFooter>div{order:-1;width:100%}
+  .teamFooter button{font-size:1.15em;flex:auto}
+  .guide{grid-template-columns:1fr;font-size:.92em;gap:10px;margin:10px auto}
+  .guide h3{font-size:1.24em}
+  .guide>div>canvas{width:min(28vw,17dvh)!important;height:auto!important}
+  .guide .moves{gap:6px}
+  .guide p{margin:5px auto}
+  .demoCaption{font-size:1em}
+  .demoButtons button{min-height:42px;font-size:.94em;gap:1px;padding:6px 4px 8px}
+  .demoButtons button canvas{width:1.65em!important;height:auto!important}
+  .demoButtons{gap:4px}
+
   /* The whole canvas stays visible so the existing pointer mapping remains exact. */
   #battle {display:grid;grid-template-rows:var(--hud) var(--banner) var(--board) 1fr;background:#183331}
   #hud,#forecast,#field,#deck {position:static;width:100%;height:100%;min-height:0}
@@ -110,19 +150,34 @@
     gap:1.5dvh 2vw;padding:1.6dvh 2.5vw max(2dvh,env(safe-area-inset-bottom));font-size:clamp(12px,3.5vw,18px);
   }
   .hero,#deck>div:last-child {width:100%;height:100%;font-size:inherit;text-align:center;min-height:0}
-  .hero canvas {max-height:min(55%,100% - 2.9em);width:auto!important;object-fit:contain}
+  .heroPortrait {height:min(55%,100% - 2.9em)}
+  .heroPortrait canvas {height:100%!important;width:auto!important;object-fit:contain}
   .hero .track {width:90%}
   .hero .xp {height:5px}
   #deck .row {flex-wrap:nowrap;height:calc(100% - 22px);gap:2vw!important}
   .deckhint {margin-top:6px;font-size:12px}
   .hand {grid-row:2;grid-column:1/-1;display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(4,1fr);min-width:0;height:100%;gap:1.5dvh 2vw}
-  .card,.slot,.skill {width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:inherit;border-radius:12px;border-width:2px}
+  .hand.compact{grid-template-columns:repeat(3,1fr)}
+  .hand.compact .card,.card,.skill {width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:inherit;border-radius:12px;border-width:2px}
+  .skill.locked .cool{inset:0 0 1.3em;font-size:1.12em}
   .card strong,.card span {font-size:inherit;line-height:1.22}
-  .card canvas,.slot canvas,.skill canvas {max-height:60%;max-width:94%;object-fit:contain;margin:0}
+  .card canvas,.skill canvas {max-height:60%;max-width:94%;object-fit:contain;margin:0}
   .card canvas {max-height:min(60%,100% - 2.8em)}
   .card small,.skill small {display:none}
   .card.selected,.skill.selected {transform:none;box-shadow:0 0 0 3px #fff9c1,0 0 15px #ffb812}
   @media (max-height:630px) {
+    .panel:has(.formation){padding-block:10px}
+    .formation h2{font-size:1.3em}
+    .heroPicks canvas{width:min(17vw,8dvh)!important}
+    .armyPicks canvas{width:min(13vw,6dvh)!important}
+    .teamTabs{padding:2px;margin-bottom:6px}
+    .teamTabs .typeTab{padding:5px 1px}
+    .teamFooter{gap:5px;margin-top:6px}
+    .teamFooter button{min-height:36px;padding-block:4px 7px}
+    .baseStats{gap:1px 6px;margin:2px 0}
+    .unitInfo{padding:6px;margin-top:7px}
+    .heroBio{margin:5px 0}
+    .moves button{line-height:1.18;padding-block:4px}
     .formStrip {font-size:12px}
     #unitHp {display:inline;margin-left:5px}
     #pop .small {padding-block:5px 7px;min-height:32px}

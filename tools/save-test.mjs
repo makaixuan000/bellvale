@@ -33,6 +33,30 @@ for(const log of [
 assert.throws(()=>parseSave(serialize({...run,extra:{}})))
 assert.throws(()=>parseSave(serialize({...run,i:2})))
 
+const team={hero:'luna',units:['coil']}
+const custom={...run,rules:3,team}
+for(const bad of [
+ {},{hero:'constructor',units:['mill']},{hero:['hero'],units:['mill']},
+ ...[[],['guard','guard'],['constructor'],[['mill']],['mill','ranger','guard','bomb','ember','frost','coil']].map(units=>({...team,units}))
+]){
+ assert.throws(()=>parseSave(serialize({...custom,team:bad})))
+ assert.throws(()=>parseSave(JSON.stringify({...profile,team:bad})))
+}
+assert.throws(()=>parseSave(serialize({...run,rules:3})))
+assert.throws(()=>parseSave(serialize({...custom,rules:2})))
+for(const action of [{type:'build',id:'mill',...tile},{type:'skill',id:'e'}]){
+ assert.throws(()=>parseSave(serialize({...custom,log:[[0,action]]})))
+}
+// Updating a preferred roster must never rewrite a saved battle.
+const preferred={hero:'flame',units:['bomb','priest']}
+const selected=parseSave(JSON.stringify({...profile,team:preferred,run:custom}))
+assert.deepEqual(selected.team,preferred)
+const resumedTeam=restore(selected).s
+assert.equal(resumedTeam.hero.id,team.hero)
+assert.deepEqual(resumedTeam.unlocked,team.units)
+const old=parseSave(serialize({...run,rules:2,log:[[0,{type:'skill',id:'r'}]]}))
+assert(restore(old).s.hero.cd.r>0,'legacy ultimates start unlocked')
+
 const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
 let raw=null,recovered=false
 const storage={getItem:()=>raw,setItem:(_,value)=>{raw=value}}
@@ -41,6 +65,8 @@ try{
  assert.deepEqual(read(),fresh())
  assert.equal(persist(saved),true)
  assert.deepEqual(read(),saved)
+ assert.equal(persist(selected),true)
+ assert.deepEqual(read(),selected)
  const corrupt=serialize({...run,tick:-1})
  raw=corrupt
  assert.throws(()=>parseSave(raw))

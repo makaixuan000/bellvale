@@ -8,16 +8,18 @@ import {testLevel} from './balance.mjs'
 import {bundle} from './build.mjs'
 import {smoke} from './smoke.mjs'
 import './save-test.mjs'
+import './hero-test.mjs'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const markup=bundle()
 assert(!markup.includes('type="module"')&&markup.includes('const __main='))
-for(const file of ['cover','field1','field2','field3','allies','forms','foes','items']){
+for(const file of ['cover','field1','field2','field3','allies','forms','heroes','foes','items']){
  const img=readFileSync('assets/'+file+'.webp')
  assert(img.toString('ascii',8,12)==='WEBP'&&img.readUInt32LE(4)===img.length-8)
- if(file==='forms'){
+ if(file==='forms'||file==='heroes'){
+  const columns=file==='heroes'?4:7
   assert.equal(img.toString('ascii',12,16),'VP8X')
-  assert(img[20]&16,'Tier sprites need an alpha layer')
-  assert.equal((img.readUIntLE(24,3)+1)*2,(img.readUIntLE(27,3)+1)*7)
+  assert(img[20]&16,file+' sprites need an alpha layer')
+  assert.equal((img.readUIntLE(24,3)+1)*2,(img.readUIntLE(27,3)+1)*columns)
  }
 }
 assert(statSync('assets/valley.mp3').size>800000)
@@ -88,4 +90,4 @@ for(const rules of [1,2]){
  assert.equal(s.hero.invuln,rules===1 ? 0.95 : 2)
 }
 await smoke(markup,checkpoint)
-console.log('OK:',count,'spawns, 18 simulations, 18 restore comparisons, bundle and controls.')
+console.log('OK:',count,'spawns, 24 simulations, 24 restore comparisons, bundle and controls.')

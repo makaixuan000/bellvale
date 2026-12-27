@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 export async function smoke(markup,checkpoint){
  const src=markup.match(/<script>([\s\S]*?)<\/script>/)[1]
  const nodes={},on={},db=new Map()
- const noop=()=>{},ctx=new Proxy({},{get:()=>noop})
+ const noop=()=>{},ctx=new Proxy({},{get:(_,key)=>['createRadialGradient','createLinearGradient'].includes(key)?()=>({addColorStop:noop}):noop})
  const el=(id,hidden=false)=>({
   id,hidden,style:{},dataset:{},children:[],innerHTML:'',textContent:'',classList:{toggle:noop},
   getContext:()=>ctx,querySelectorAll:()=>[],querySelector:()=>el('child'),setAttribute:noop,addEventListener:noop,blur:noop,pause:noop,play:()=>Promise.resolve(),
@@ -32,7 +32,13 @@ export async function smoke(markup,checkpoint){
  assert(nodes.modal.innerHTML.includes('守卫成功'))
  click('brief:1');click('close');run(4)
  assert(nodes.modal.hidden&&nodes.battle.hidden&&!nodes.page.hidden)
- click('brief:0');click('start:0');key(' ')
+ click('brief:0');click('prepare:0');click('leader:luna')
+ assert(nodes.modal.innerHTML.includes('星愈'))
+ click('leader:flame');click('troop:coil');click('troop:priest')
+ click('start:0');key(' ')
+ assert(nodes.deck.innerHTML.includes('data-icon="flameq"'))
+ assert(nodes.deck.innerHTML.includes('card:coil')&&!nodes.deck.innerHTML.includes('card:priest'))
+ key('r');assert(nodes.notice.textContent.includes('4 级解锁'))
  click('card:mill');pointer(250,409)
  key('2');pointer(400,409);run(1)
  assert.equal(+nodes.coins.textContent,125)

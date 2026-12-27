@@ -1,6 +1,6 @@
 // 只通过公开指令游玩。禁用时间跳跃、改钱、读取未来出兵表等捷径。
 import {levels} from '../src/levels.js'
-import {create, act, step, units, upgradeCost} from '../src/sim.js'
+import {create, act, step, units, upgradeCost, skillLevel} from '../src/sim.js'
 import {pathToFileURL} from 'node:url'
 
 const modes = ['idle','casual','skilled']
@@ -63,7 +63,7 @@ function fight(s,skilled,send) {
   const h=s.hero
   const near = s.mobs.filter(m=>dist(h,m)<1.8)
   const target = s.mobs.reduce((best,m)=>m.x < best.x ? m : best)
-  if(!h.cd.r && s.mobs.length>=(skilled ? 4 : 6)){
+  if(h.level>=skillLevel(s,'r') && !h.cd.r && s.mobs.length>=(skilled ? 4 : 6)){
     const score = m=>s.mobs.filter(p=>dist(p,m)<2).length + (m.boss?1:0)
     const m=s.mobs.reduce((best,p)=>score(p)>score(best)?p:best)
     if(score(m)>=3 && (s.time<505 || s.time>540)){
@@ -71,7 +71,7 @@ function fight(s,skilled,send) {
       return
     }
   }
-  if(!h.cd.e && near.length && (skilled || near.length>=2)){
+  if(h.level>=skillLevel(s,'e') && !h.cd.e && near.length && (skilled || near.length>=2)){
     send({type:'skill',id:'e',x:h.x,y:h.y})
     return
   }
@@ -84,16 +84,16 @@ function fight(s,skilled,send) {
   if(dist(h,{x,y})>0.7) send({type:'move',x,y})
 }
 
-export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onCommand){
+export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onCommand,team){
   if(!modes.includes(mode)) throw Error('Unknown mode '+mode)
   const skilled=mode==='skilled'
-  const s=create(level,rank)
+  const s=create(level,rank,team?3:2,team)
   const build=plan(level,s,skilled)
   const moves={}
   let tick=0
   const send=cmd=>{
     if(act(s,cmd)!=='') return false
-    onCommand?.(tick,cmd)
+    onCommand?.(tick,cmd,s)
     moves[cmd.type]=(moves[cmd.type]||0)+1
     return true
   }
@@ -104,7 +104,8 @@ export function testLevel(level,mode='skilled',rank=levels.indexOf(level),onComm
     if(s.status==='win'||s.status==='lose') break
     if(s.status==='choice'){
       const choices=skilled?['sight','echo','hunter']:['sight','armor','shield']
-      if(!send({type:'perk',id:choices[s.picked.length]})) throw Error('祝福选择失败')
+      const choice=choices[s.picked.length]
+      if(!send({type:'perk',id:s.offers.includes(choice)?choice:s.offers[0]})) throw Error('祝福选择失败')
     }
     if(mode!=='idle'){
       if(tick%(skilled?60:210)===0) deploy(s,build,skilled,send)

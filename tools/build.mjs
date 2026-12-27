@@ -1,11 +1,11 @@
-// Tiny zero-dependency packer for these five modules with named exports.
+// Tiny zero-dependency packer for modules with named exports.
 // Keep the classic-script build functional under file://, without loading modules or making requests.
 import {readFileSync, writeFileSync, mkdirSync, copyFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {resolve} from 'node:path'
 const base=new URL('../',import.meta.url)
 const read=file=>readFileSync(new URL(file,base),'utf8')
-const names=['levels','sim','save','art','main']
+const names=['levels','sim','save','art','team','main']
 export function bundle(){
  const chunks=names.map(name=>{
   const code=read('src/'+name+'.js')
@@ -19,7 +19,7 @@ export function bundle(){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const target=new URL('dist/',base)
  mkdirSync(new URL('assets/',target),{recursive:true})
- for(const name of ['style.css','portrait.css','assets/valley.mp3',...['allies','forms','foes','items','cover','field1','field2','field3'].map(n=>'assets/'+n+'.webp')]){
+ for(const name of ['style.css','portrait.css','assets/valley.mp3',...['allies','forms','heroes','foes','items','cover','field1','field2','field3'].map(n=>'assets/'+n+'.webp')]){
   copyFileSync(new URL(name,base),new URL(name,target))
  }
  writeFileSync(new URL('index.html',target),bundle())
