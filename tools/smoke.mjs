@@ -15,7 +15,7 @@ export async function smoke(markup,checkpoint){
  let render,now=0
  const context={document:doc,window:{addEventListener:(n,f)=>on[n]=f},innerWidth:1440,innerHeight:900,requestAnimationFrame:f=>render=f,
  localStorage:{getItem:k=>db.get(k),setItem:(k,v)=>db.set(k,v)},setTimeout:noop,clearTimeout:noop,
- Image:class {set src(x){this.onload()}},console}
+ Image:class {set src(x){this.naturalWidth=1254;this.onload()}},console}
  db.set('bellvale.v1',checkpoint)
  vm.runInNewContext(src,context)
  await new Promise(resolve=>setImmediate(resolve))

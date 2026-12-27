@@ -13,7 +13,8 @@ export function bundle(){
   const body=code.replace(/^import\s*(\{[^}]+\})\s*from\s*['"]\.\/(\w+)\.js['"];?/gm,'const $1 = __$2;').replace(/^export /gm,'')
   return 'const __'+name+'=(()=>{\n'+body+'\nreturn {'+members.join(',')+'};})();'
  })
- return read('index.html').replace('<script type="module" src="./src/main.js"></script>',()=>'<script>\n"use strict";\n'+chunks.join('\n')+'\n</script>')
+ return read('index.html').replace(/^<link rel="modulepreload".*>\r?\n/gm,'')
+  .replace('<script type="module" src="./src/main.js"></script>',()=>'<script>\n"use strict";\n'+chunks.join('\n')+'\n</script>')
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const target=new URL('dist/',base)

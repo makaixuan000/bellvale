@@ -228,8 +228,36 @@ function inspect(t){
  pop.style.left=(178+151*(t.col+.5)-165)+'px';pop.style.top=(138+108*t.row+(t.row<3?107:-126))+'px'
  html(pop,'<b>'+units[t.type].name+'　'+t.tier+' 阶</b>　<span id="unitHp">'+Math.ceil(t.hp)+' / '+t.maxHp+'</span><div class="actions">'+(cost?btn('upgrade','升阶 '+cost+' 金','gold small'):'已满阶')+btn('sell','出售 '+sellValue(t)+' 金','brick small')+'</div>');pop.hidden=false
 }
+const battleArt=i=>['foes','allies','items','field'+levels[i].chapter]
+function preload(i){
+ // A failed background request can be retried when the player enters the stage.
+ loadArt(battleArt(i))?.catch(()=>{})
+}
+function waitForArt(files,code){
+ const pending=loadArt(files,fraction=>{$('loaded').style.width=(100*fraction)+'%'})
+ if(!pending)return false
+ show('loading',true)
+ pending.then(()=>{
+  show('loading',false)
+  action(code)
+ }).catch(()=>{
+  const loading=$('loading'),bar=loading.firstElementChild
+  const message=document.createElement('div')
+  message.innerHTML='图片未能载入，请检查网络或游戏文件。<p><button class="gold">重试</button> <button class="btn">返回</button></p>'
+  bar.hidden=true;loading.append(message)
+  const dismiss=()=>{message.remove();bar.hidden=false;show('loading',false)}
+  message.querySelector('.gold').onclick=()=>{dismiss();action(code)}
+  message.querySelector('.btn').onclick=dismiss
+ })
+ return true
+}
 function action(code){
  const [op,id]=code.split(':'),i=Number(id)
+ const files=op==='start'?battleArt(i):op==='resume'?battleArt(profile.run.i):
+  op==='book'?['allies']:['map','quick','brief','enemy'].includes(op)?['foes']:null
+ if(files&&waitForArt(files,code))return
+ if(op==='brief')preload(i)
+ if(op==='quick'&&rank()<6)preload(rank())
  switch(op){
  case 'home':return home()
  case 'map':return map()
@@ -261,6 +289,7 @@ function action(code){
  }
 }
 document.addEventListener('click',e=>{
+ if(!$('loading').hidden)return
  const b=e.target.closest('button[data-code]');if(!b||b.disabled||(mask()&&!modal.contains(b)))return
  b.blur();audio();sound();action(b.dataset.code)
 })
@@ -307,7 +336,7 @@ field.onpointerdown=e=>{
 }
 const keyName=e=>/^Key[WASDQER]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase()
 document.addEventListener('keydown',e=>{
- if(e.ctrlKey||e.metaKey||e.altKey)return
+ if(!$('loading').hidden||e.ctrlKey||e.metaKey||e.altKey)return
  const k=keyName(e)
  if(mask()){
   if(k==='escape'&&!e.repeat)modal.querySelector('.x')?.click()
@@ -358,14 +387,8 @@ function frame(now){
  }
  requestAnimationFrame(frame)
 }
-loadArt(fraction=>{$('loaded').style.width=(100*fraction)+'%'}).then(()=>{
- home();show('loading',false)
- if(recovered)toast('战局记录损坏，已保留星级和挑战印记。',5200)
- else if(!saveOK)toast('无法读取本地存档，请检查浏览器权限或导入备份。',5200)
- requestAnimationFrame(frame)
-}).catch(error=>{
- console.error(error)
- const loading=$('loading')
- loading.innerHTML='<div>铃谷未能载入，请检查网络或本地游戏文件。<p><button class="gold">重新载入</button></p></div>'
- loading.querySelector('button').onclick=()=>location.reload()
-})
+home();show('loading',false)
+if(recovered)toast('战局记录损坏，已保留星级和挑战印记。',5200)
+else if(!saveOK)toast('无法读取本地存档，请检查浏览器权限或导入备份。',5200)
+preload(profile.run?.i??rank()%levels.length)
+requestAnimationFrame(frame)

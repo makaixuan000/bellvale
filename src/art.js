@@ -22,22 +22,36 @@ function image(url){
  return new Promise((ok,fail)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>fail(Error(url));im.src='./assets/'+url+'.webp'})
 }
 function slice(im,boxes){
+ // Bounds and silhouettes are measured on the 1254px original sheets.
+ const ratio=im.naturalWidth/1254
  for(const [key,[x,y,w,h,polygon]] of Object.entries(boxes)){
-  const c=document.createElement('canvas');c.width=w;c.height=h
+  const c=document.createElement('canvas');c.width=Math.ceil(w*ratio);c.height=Math.ceil(h*ratio)
   const ctx=c.getContext('2d')
+  ctx.scale(ratio,ratio)
   if(polygon){ctx.beginPath();for(let i=0;i<polygon.length;i+=2)ctx.lineTo(polygon[i]-x,polygon[i+1]-y);ctx.closePath();ctx.clip()}
-  ctx.drawImage(im,x,y,w,h,0,0,w,h);sprites[key]=c
+  ctx.drawImage(im,-x,-y,1254,1254);sprites[key]=c
  }
 }
-export async function loadArt(progress){
- const files=['cover','allies','foes','items','field1','field2','field3']
- let loaded=0
- const [,a,b,items,...bg]=await Promise.all(files.map(async file=>{
-  const im=await image(file)
-  progress?.(++loaded/files.length)
-  return im
- }))
- slice(items,itemBoxes);slice(a,allyBoxes);slice(b,foeBoxes);fields.push(...bg)
+const sheets={allies:allyBoxes,foes:foeBoxes,items:itemBoxes}
+const ready=new Set(),requests=new Map()
+function prepare(file){
+ if(!requests.has(file)){
+  const request=image(file).then(im=>{
+   if(sheets[file])slice(im,sheets[file])
+   else fields[Number(file.at(-1))-1]=im
+   ready.add(file)
+  }).finally(()=>requests.delete(file))
+  requests.set(file,request)
+ }
+ return requests.get(file)
+}
+// Cached views stay synchronous, including switches in the middle of combat.
+export function loadArt(files,progress){
+ const missing=files.filter(name=>!ready.has(name))
+ if(!missing.length)return
+ let loaded=files.length-missing.length
+ progress?.(loaded/files.length)
+ return Promise.all(missing.map(file=>prepare(file).then(()=>progress?.(++loaded/files.length))))
 }
 export function icon(id,n=88){
  return '<canvas data-icon="'+id+'" width="'+(n*2)+'" height="'+(n*2)+'" style="width:'+n+'px;height:'+n+'px"></canvas>'
