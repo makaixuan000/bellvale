@@ -18,6 +18,7 @@ export const onTime=(level,result)=>result.sec>=level.waves.at(-1).at&&result.se
 // 战术模板：受地形限制时就近换位。列号和行号都从 0 开始。
 function plan(level,s,skilled) {
   const layout = [], reserved = new Set(level.blocked.map(a=>a.join()))
+  for(const site of level.sites||[])reserved.add(site.join())
   const add = (id,row,candidates) => {
     const col = candidates.find(c => !reserved.has(c+','+row))
     if (col===undefined || !s.unlocked.includes(id)) return
@@ -25,6 +26,18 @@ function plan(level,s,skilled) {
     layout.push({col,row,id})
   }
   add('mill',2,[0,1])
+  if(level.sites&&skilled&&!s.unlocked.includes('ranger')&&s.unlocked.includes('wing')){
+    // Blocked melee formations need fire support in all lanes before committing
+    // to the expensive layered front line. Leave the two flanks to wing guards.
+    for(const r of rows){
+      add('ember',r,[1,2,0,3])
+      if(r===2)add('mill',0,[0,1])
+      if(r===1)add('mill',4,[0,1])
+    }
+    for(const r of rows)add(['wing','fang','hammer','spear','wing'][r],r,[4,3,5,6])
+    for(const r of rows)add('ember',r,[2,3,1,0])
+    return layout
+  }
   // The honey storehouse rewards finishing with at most one mill built.
   const expand=skilled&&level!==levels[2]&&level!==longLevels[2]
   for(const row of rows){
@@ -40,6 +53,7 @@ function plan(level,s,skilled) {
   }
   if(!skilled) deployFront()
   for(const r of rows) add(s.unlocked.includes('ember') ? 'ember' : 'ranger',r,[2,3,1,0])
+  if(skilled&&level.chapter===6)for(const r of rows)add('ember',r,[3,2,4,0])
   if(skilled) {
     for(const r of [1,3]) add('coil',r,[4,3,5])
     deployFront()
@@ -61,6 +75,8 @@ function deploy(s, layout, skilled, send, remaining) {
       if(skilled && t.type==='mill' && t.tier<2 && s.time>75 && remaining>140 && improve(t)) return
       continue
     }
+    // A late mill never breaks even. Rebuild the line instead of chasing income.
+    if(s.relic&&skilled&&remaining<75&&p.id==='mill')continue
     if(s.cd[p.id]) return
     if(s.coins < units[p.id].cost) return
     if(send({type:'build',...p})) return
@@ -78,12 +94,11 @@ function deploy(s, layout, skilled, send, remaining) {
   }
 }
 
-function fight(s,skilled,send,lastWave) {
-  if(!s.mobs.length || s.hero.respawn) return
+function fight(s,skilled,send,lastWave,level) {
+  if(s.hero.respawn) return
   const h=s.hero,spec=heroFor(h.id,s.rules)
   const boss=s.rules>=6&&s.mobs.find(m=>m.boss)
   const near = s.mobs.filter(m=>dist(h,m)<1.8)
-  const target = s.mobs.reduce((best,m)=>m.x < best.x ? m : best)
   if(boss&&skilled&&s.blasts.some(b=>dist(h,b)<=b.radius)){
     // Step out of the warning circle, keeping a clear shot at the boss.
     for(const y of [0.5,4.5,2.5]){
@@ -91,6 +106,16 @@ function fight(s,skilled,send,lastWave) {
       if(s.blasts.every(b=>dist(p,b)>b.radius)&&send({type:'move',...p}))return
     }
   }
+  if(skilled&&s.relic&&!s.relic.cd&&!s.mobs.some(m=>m.x<2)&&
+    (!boss||level.chapter===6)&&(level.chapter!==6||s.mobs.length>=5||s.mobs.some(m=>m.shield))){
+    // Use whichever site is closer, then keep moving once it activates.
+    const sites=level.sites.map(([c,row])=>({x:c+0.5,y:row+0.5}))
+    sites.sort((a,b)=>dist(a,h)-dist(b,h))
+    if(dist(sites[0],h)>0.1)send({type:'move',...sites[0]})
+    return
+  }
+  if(!s.mobs.length)return
+  const target = s.mobs.reduce((best,m)=>m.x < best.x ? m : best)
   if(h.level>=skillLevel(s,'r') && !h.cd.r && (boss||s.mobs.length>=(skilled ? 4 : 6))){
     const score = m=>s.mobs.filter(p=>dist(p,m)<2).length + (m.boss?1:0)
     const m=s.mobs.reduce((best,p)=>score(p)>score(best)?p:best)
@@ -140,13 +165,13 @@ export function testLevel(level,mode='skilled',rank,onCommand,team){
   for(tick=0; tick<(end+180)*30;tick++){
     if(s.status==='win'||s.status==='lose') break
     if(s.status==='choice'){
-      const choices=skilled?['sight','echo','hunter']:['sight','armor','shield']
+      const choices=skilled?[s.relic&&!s.unlocked.includes('ranger')?'sprint':'sight','echo','hunter']:['sight','armor','shield']
       const choice=choices[s.picked.length]
       if(!send({type:'perk',id:s.offers.includes(choice)?choice:s.offers[0]})) throw Error('祝福选择失败')
     }
     if(mode!=='idle'){
       if(tick%(skilled?60:210)===0) deploy(s,build,skilled,send,end-s.time)
-      else if(tick%(skilled?21:300)===0) fight(s,skilled,send,lastWave)
+      else if(tick%(skilled?21:300)===0) fight(s,skilled,send,lastWave,level)
     }
     step(s)
     if(!gone && s.hero.respawn) deaths++
@@ -162,7 +187,7 @@ export function testLevel(level,mode='skilled',rank,onCommand,team){
   if(!['win','lose'].includes(s.status)) throw Error(level.id+' 末波结束 3 分钟后仍未决出胜负')
   return {id:level.id,mode,rank,status:s.status,time:fmt(s.time),sec:+s.time.toFixed(2),ticks:tick,hp:s.hp,
     leaks:s.leaks,kills:s.kills,peak,minX:+minX.toFixed(2),deaths,army:s.towers.length,
-    coins:s.coins,bossSeconds:bossTime??null,moves,log}
+    coins:s.coins,bossSeconds:bossTime??null,...(s.relic?{uses:s.relic.uses}:{}),moves,log}
 }
 
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {

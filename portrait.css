@@ -39,14 +39,15 @@
   .x {top:-18px;right:-12px;width:42px;height:42px;padding:0;border-radius:50%;font-size:26px}
 
   .screenTitle {margin-bottom:22px}
-  .chapters {flex-direction:column;gap:22px}
-  .chapter {width:100%;display:grid;grid-template-columns:min(26vw,150px) 1fr;gap:8px;padding:9px 9px 13px 0}
-  .chapter .paint {height:auto;grid-row:1/6;margin:-9px 0 -13px;border:none;align-items:center}
-  .paint canvas {width:95%!important;height:auto!important;margin:26px 0 0}
-  .paint b {top:7px;left:50%;transform:translateX(-50%);padding:3px 9px;font-size:.85em;white-space:nowrap}
-  .chapter h3 {font-size:1.2em}
-  .chapterNote {font-size:.86em}
-  .chapter .paint canvas {width:100%!important}
+  .chapters {grid-template-columns:1fr;gap:18px}
+  .chapter {width:100%;display:grid;grid-template-columns:min(29vw,150px) 1fr;gap:8px;padding:9px 9px 13px 0}
+  .chapter .paint {height:auto;grid-row:1/4;margin:-9px 0 -13px;border:none;background-position:left top}
+  .paint::before{background:linear-gradient(var(--shade),transparent 95%)}
+  .paint canvas {width:min(84%,87px)!important;right:50%;top:auto;bottom:3px;transform:translateX(50%)}
+  .chapterTitle {top:6px;left:0;text-align:center;width:100%}
+  .chapterTitle b{font-size:.79em;letter-spacing:2px}
+  .chapter h3 {font-size:1.15em;letter-spacing:1px}
+  .chapterNote {font-size:.78em}
   .level {margin:0;padding:8px;font-size:1em}
   .level small {font-size:.9em}
   .level .waveCount{margin-right:5px;padding:2px 4px;font-size:.81em}
@@ -65,10 +66,13 @@
   .report small{font-size:.94em;margin:4px 0 0}
   .danger{gap:12px;justify-content:center;margin-bottom:4px}
   .danger>div{gap:3px}
-  .danger i{width:min(3.55vw,20px);height:9px}
+  .danger i{width:min(2.25vw,14px);height:9px}
   .brief{flex-wrap:wrap;gap:6px 3px;margin:11px 0 9px}
   .brief button{flex:0 1 calc(20% - 3px);gap:1px;padding:3px 0;font-size:clamp(10px,2.75vw,15px);border-width:1px;border-radius:10px}
-  .brief small{font-size:1em;width:1.65em;line-height:1.45;border-width:1px;top:-4px;right:-3px}
+  @media(max-width:355px){
+    .brief button{letter-spacing:-.75px}
+  }
+  .brief small{font-size:1em;width:1.65em;line-height:1.45;border-width:1px;top:-4px}
   .brief button canvas{width:min(9.1vw,55px)!important;height:auto!important;margin:0}
   #foeInfo,.challenge,.scout .caution{font-size:.94em}
   #foeInfo{padding:6px 8px}
@@ -77,7 +81,8 @@
   .book canvas,.choice canvas {width:clamp(45px,13vw,72px)!important;height:auto!important;margin:0}
   .panel:has(.book){padding:18px 10px}
   .heroLink{width:100%}
-  .heroLink canvas{width:10%!important;height:auto!important}
+  .heroLink canvas{width:8%!important;height:auto!important}
+  .heroLink b{white-space:nowrap}
   .enemyTabs+.book article{min-height:0;font-size:inherit}
   .enemyTabs+.book i{font-size:.87em}
   .book:has(.lordCard){grid-template-columns:1fr;max-height:max(35dvh,100dvh - 296px)}
@@ -122,12 +127,12 @@
   .heroes .nextPick{display:block}
   .roster{grid-template-columns:1fr;font-size:clamp(12px,3.42vw,18px)}
   .roster section{border-radius:13px;padding:0 6px 8px}
-  .rosterTitle{border-radius:12px 12px 0 0;margin:-2px -8px 8px;padding:6px 4px;justify-content:center}
+  .rosterTitle{border-radius:12px 12px 0 0;margin:-2px -6px 8px;padding:6px 4px;justify-content:center}
   .rosterTitle b{display:none}
   .heroPicks,.armyPicks{gap:6px 4px}
   .heroPicks button,.armyPicks button{border-radius:10px;border-width:2px;gap:0;padding:5px 0;box-shadow:0 2px #966031}
   .heroPicks [aria-pressed=true],.armyPicks [aria-pressed=true]{box-shadow:0 2px #20554e}
-  .heroPicks canvas{width:98%!important;height:auto!important;margin:8px 0 4px}
+  .heroPicks canvas{width:min(14vw,6.75dvh,70px)!important;height:auto!important;margin:0 0 3px}
   .heroPicks button b,.heroPicks button span{font-size:clamp(10px,2.8vw,16px)}
   .heroPicks button[aria-pressed=true]::after{width:1.3em;height:1.3em;line-height:1.3em;font-size:.9em}
   .armyPicks canvas{width:min(14vw,7dvh,80px)!important}
@@ -156,6 +161,9 @@
   .demoButtons button{min-height:42px;font-size:.94em;gap:1px;padding:6px 4px 8px}
   .demoButtons button canvas{width:1.65em!important;height:auto!important}
   .demoButtons{gap:4px}
+  .demoButtons:has([data-code^=showLord]){display:grid;grid-template-columns:repeat(3,1fr);gap:9px 5px}
+  .demoButtons:has([data-code^=showLord]) button{font-size:.94em;padding:6px 2px 8px}
+  .demoButtons:has([data-code^=showLord]) button:first-child{grid-column:1/-1;order:1}
   @media(max-width:365px){
     .demoButtons{display:grid;grid-template-columns:1fr 1fr;gap:9px 5px}
   }
@@ -175,6 +183,10 @@
   #forecast {grid-row:2;display:grid;place-content:center;padding:0 8px;transform:none;border-radius:0;color:#ffe5a9}
   #field {grid-row:3}
   #defense{top:calc(var(--hud) + var(--banner) + 3px);left:.6vw;width:11.5vw;grid-template-columns:auto auto;justify-content:center;gap:1px;padding:2px 0 3px;border-width:1.5px;border-radius:8px;font-size:clamp(11px,3.1vw,18px);text-shadow:0 1px #301411;box-shadow:0 0 0 1px #452414,0 2px 4px #26160485}
+  #relic{top:calc(var(--hud) + var(--banner) + var(--board) * .67);left:.6vw;width:11.5vw;grid-template-columns:1fr;padding:3px 0;gap:0;justify-items:center;font-size:clamp(10px,2.7vw,16px);border-radius:9px;border-width:1px;line-height:1.2}
+  #relic canvas{width:min(6.5vw,36px)!important;height:auto!important;grid-row:auto}
+  #relic b{display:none}
+  #relic span{font-size:clamp(9px,2.55vw,14px);letter-spacing:-.25px}
   #defense[data-chapter="2"]{top:calc(var(--hud) + var(--banner) + var(--board)*.065)}
   #defense canvas{grid-row:auto;width:1.2em!important;height:auto!important}
   #defense b{font-size:.93em;letter-spacing:0}
@@ -217,7 +229,7 @@
   @media (max-height:630px) {
     .panel:has(.formation){padding-block:10px}
     .formation h2{font-size:1.3em}
-    .heroPicks canvas{width:min(13vw,8dvh)!important}
+    .heroPicks canvas{width:min(12vw,6dvh)!important}
     .armyPicks canvas{width:min(13vw,6dvh)!important}
     .teamTabs{padding:2px;margin-bottom:6px}
     .teamTabs .typeTab{padding:5px 1px}

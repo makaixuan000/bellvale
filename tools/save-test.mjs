@@ -77,12 +77,12 @@ for(const rules of [1,2,3])for(let n=0;n<=6;n++){
 }
 // Each chapter has its own gate. Earlier chapters can remain entirely unplayed.
 const roundTrip=p=>parseSave(JSON.stringify(p))
-for(const first of [0,3,6]){
+for(const first of [0,3,6,9,12,15]){
  const p=fresh()
  assert(canEnter(p,first))
  for(const i of [first+1,first+2]){
   assert(!canEnter(p,i))
-  for(const rules of [4,5,6])assert.throws(()=>roundTrip({...p,run:{i,tick:1,log:[],rules,team}}))
+  for(const rules of [4,5,6,7])assert.throws(()=>roundTrip({...p,run:{i,tick:1,log:[],rules,team}}))
   const skipped=fresh()
   skipped.stars[i]=1
   assert.throws(()=>roundTrip(skipped))
@@ -94,6 +94,23 @@ for(const first of [0,3,6]){
  p.stars[first+1]=1
  assert(canEnter(roundTrip(p),first+2))
  assert.equal(nextStage(roundTrip(p)),first+2)
+}
+// Published nine-stage saves are extended without moving any rewards or changing replay rules.
+{
+ const old={v:2,stars:[3,2,1,3,0,0,2,0,0],seals:[true,false,false,true,false,false,true,false,false],
+  audio:false,team,run:{i:6,tick:200,log:[],rules:6,team}}
+ const newer=roundTrip(old)
+ assert.equal(newer.v,3)
+ assert.deepEqual(newer.stars,[...old.stars,...Array(9).fill(0)])
+ assert.deepEqual(newer.seals,[...old.seals,...Array(9).fill(false)])
+ assert.deepEqual(newer.run,old.run)
+ assert.deepEqual(restore(newer).s,restore(old).s)
+ const upgrade={...team,hero:'star'}
+ assert.throws(()=>roundTrip({...old,run:{...old.run,team:upgrade}}))
+ assert.throws(()=>roundTrip({...newer,run:{...old.run,i:9}}))
+ assert.throws(()=>roundTrip({...newer,parties:[null,null,{hero:'bogus',units:['mill']}]}))
+ const parties=[null,team,upgrade]
+ assert.deepEqual(roundTrip({...newer,parties}).parties,parties)
 }
 // Open the islands from a blank save and resume at the first blessing.
 {
@@ -124,7 +141,7 @@ for(const hero of ['bear','blade']){
 }
 // The same stage IDs formerly had ten waves. Restore an actual rules-4 input
 // log after the short campaign would have ended, including its old perk times.
-assert.deepEqual(longLevels.map(l=>l.id),levels.map(l=>l.id))
+assert.deepEqual(longLevels.map(l=>l.id),levels.slice(0,9).map(l=>l.id))
 for(const [i,l] of longLevels.entries()){
  assert.equal(l.waves.length,10)
  const p=fresh(),team=recommendedTeam(i)

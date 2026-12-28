@@ -1,7 +1,7 @@
 // A DOM double, for offline module integration checks, not a browser screenshot test.
 import vm from 'node:vm'
 import assert from 'node:assert/strict'
-import {enemies,heroes,units,upgradeCost} from '../src/sim.js'
+import {RULES,enemies,heroes,units,upgradeCost} from '../src/sim.js'
 import {levels} from '../src/levels.js'
 import {restore} from '../src/save.js'
 import {draftTeam} from '../src/team.js'
@@ -65,6 +65,7 @@ export async function smoke(markup,checkpoint){
   click('leader:'+id)
   assert(nodes.modal.innerHTML.includes(h.desc))
   click('preview:q')
+  await new Promise(resolve=>setImmediate(resolve))
   assert(nodes.modal.innerHTML.includes(h.skills.q.desc))
   nodes.arena.isConnected=true
   run(30)
@@ -146,7 +147,7 @@ export async function smoke(markup,checkpoint){
   run((levels[0].waves[0].spawns[0].t+3)*10)
  }
  // The other chapters are selectable before finishing the orchard.
- for(const [i,track] of [[3,'forest'],[6,'tide']]){
+ for(const [i,track] of [[3,'forest'],[6,'tide'],[9,'snow'],[12,'sand'],[15,'stars']]){
   click('pause');click('home');click('map');run(5);checkTrack('valley')
   click('brief:'+i)
   await new Promise(resolve=>setImmediate(resolve))
@@ -158,7 +159,13 @@ export async function smoke(markup,checkpoint){
   assert(nodes.wave.textContent.startsWith('1 / '+levels[i].waves.length))
   const runSave=JSON.parse(db.get('bellvale.v1')).run
   assert.equal(runSave.i,i)
-  assert.equal(runSave.rules,6)
+  assert.equal(runSave.rules,RULES)
+  assert.equal(nodes.relic.hidden,i<9)
+  if(i>=9){
+   assert.equal(runSave.team.hero,track==='snow'?'snow':track==='sand'?'sun':'star')
+   key('f');run(90)
+   assert.match(nodes.relicState.textContent,/暖焰|封印|冷却|蓄能|待敌/)
+  }
   // Leave a lane undefended until the first leak, then compare with the saved battle.
   if(i===6)for(let n=0;n<levels[i].blessings[0]*10&&nodes.hp.textContent==='12 / 12';n++)run(1)
   click('pause');click('home');run(5);checkTrack('valley')

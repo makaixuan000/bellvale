@@ -4,7 +4,7 @@ import {RULES,act,create,heroes,heroFor,isBlocked,skillLevel,skillTarget,spawn,s
 import {achieved,fresh,parseSave,restore} from '../src/save.js'
 import {testLevel} from './balance.mjs'
 
-const roster=['hero','flame','luna','bear','blade']
+const roster=['hero','flame','luna','bear','blade','snow','sun','star']
 const cards=['coil','ranger','frost','guard','ember','mill']
 assert.deepEqual(new Set(Object.keys(heroes)),new Set(roster))
 for(const hero of roster){
@@ -58,11 +58,11 @@ for(const hero of roster){
   if(spec.slow)assert.equal(enemy.slow,spec.slow)
   if(spec.stun)assert.equal(enemy.stun,spec.stun)
   if(spec.icon==='flameq')assert(a.mobs[1].hp<a.mobs[1].maxHp)
-  if(hero==='luna'&&id==='e'){
+  if(spec.heal){
    assert(h.hp>health)
    assert.equal(a.towers[0].hp,a.towers[0].maxHp-100+spec.heal)
   }
-  if(hero==='bear'&&id==='e'){
+  if(spec.selfHeal){
    assert.equal(h.hp,health+spec.selfHeal)
    assert.equal(h.invuln,spec.invuln)
   }

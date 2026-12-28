@@ -7,7 +7,7 @@ const key='bellvale.v1'
 const originalSlots=[0,2,3,5,6,8]
 export const runIndex=r=>r.rules>=4?r.i:originalSlots[r.i]
 export const runLevel=r=>(r.rules>=5?levels:r.rules===4?longLevels:legacyLevels)[r.i]
-export function fresh(){return {v:2,stars:levels.map(()=>0),seals:levels.map(()=>false),audio:true,run:null}}
+export function fresh(){return {v:3,stars:levels.map(()=>0),seals:levels.map(()=>false),audio:true,run:null}}
 export const rankOf=p=>p.stars.filter(Boolean).length
 // Continue a started chapter before offering an untouched map.
 export function nextStage(p){
@@ -37,12 +37,12 @@ function validateRun(p){
 export function restore(p){
  const r=p.run
  const rank=rankOf(p)
- if(!r||!between(r.i,0,r.rules>=4?levels.length-1:Math.min(originalSlots.length-1,rank))||
+ if(!r||!between(r.i,0,r.rules>=7?levels.length-1:r.rules>=4?longLevels.length-1:Math.min(originalSlots.length-1,rank))||
     (r.rules>=4&&!canEnter(p,r.i))||!between(r.tick,0,36000)||!Array.isArray(r.log)||r.log.length>65000)throw Error('invalid run')
  // The recorded roster belongs to the run. Changing a preferred team later
  // must never change an in-progress replay or the original fixed decks.
  const expectedFields=between(r.rules,3,RULES)?5:r.rules===2?4:!Object.hasOwn(r,'rules')?3:0
- if(!expectedFields||Object.keys(r).length!==expectedFields||(r.rules>=3&&!validTeam(r.team))||(r.rules===3&&!['hero','luna','flame'].includes(r.team.hero)))throw Error('invalid rules')
+ if(!expectedFields||Object.keys(r).length!==expectedFields||(r.rules>=3&&!validTeam(r.team,r.rules))||(r.rules===3&&!['hero','luna','flame'].includes(r.team.hero)))throw Error('invalid rules')
  const cached=prepared.get(r)
  if(cached){
   prepared.delete(r)
@@ -74,25 +74,30 @@ export function restore(p){
 function decode(raw){
  if(typeof raw!=='string'||raw.length>6000000)throw Error('size')
  const p=JSON.parse(raw)
- if(!p||![1,2].includes(p.v)||typeof p.audio!=='boolean')throw Error('format')
- const old=p.v===1,count=old?originalSlots.length:levels.length
+ if(!p||![1,2,3].includes(p.v)||typeof p.audio!=='boolean')throw Error('format')
+ const old=p.v===1,count=old?originalSlots.length:p.v===2?longLevels.length:levels.length
  if(!Array.isArray(p.stars)||p.stars.length!==count||p.stars.some(a=>!between(a,0,3)))throw Error('stars')
  if(!Array.isArray(p.seals)||p.seals.length!==count||p.seals.some((a,i)=>typeof a!=='boolean'||(a&&!p.stars[i])))throw Error('seals')
  // Maps unlock independently. Legacy campaigns can have an empty middle slot.
  const profile={...fresh(),audio:p.audio,run:p.run}
  for(let i=0;i<count;i++){
   const j=old?originalSlots[i]:i
-  if(p.stars[i]&&(old?i>0&&!p.stars[i-1]:j%3!==0&&!profile.stars[j-1]&&!(j%3===2&&profile.stars[j-2])))throw Error('progress')
+  if(p.stars[i]&&(old?i>0&&!p.stars[i-1]:j%3!==0&&!profile.stars[j-1]&&!(j<9&&j%3===2&&profile.stars[j-2])))throw Error('progress')
   profile.stars[j]=p.stars[i];profile.seals[j]=p.seals[i]
  }
  // Retain access to a boss the player had already unlocked under the six-stage map.
  const pass=old?originalSlots[rankOf(profile)]:p.pass
  if(!old&&pass!==undefined&&(![2,5,8].includes(pass)||!profile.stars[pass-2]))throw Error('pass')
  if([2,5,8].includes(pass))profile.pass=pass
+ if(p.v===2&&p.run?.rules>=7)throw Error('invalid run version')
  if(old&&p.run?.rules>=4)throw Error('invalid run version')
  if(Object.hasOwn(p,'team')){
   if(!validTeam(p.team))throw Error('invalid team')
   profile.team=p.team
+ }
+ if(Object.hasOwn(p,'parties')){
+  if(!Array.isArray(p.parties)||p.parties.length!==3||p.parties.some(team=>team!==null&&!validTeam(team)))throw Error('invalid parties')
+  profile.parties=p.parties
  }
  return profile
 }
@@ -126,7 +131,16 @@ export const goals=[
  '英雄全程不倒下',
  '六种常驻守军各部署至少一次',
  '守住全部五路，城防未受损',
- '零漏怪，且 Q、E、R 各用至少五次'
+ '零漏怪，且 Q、E、R 各用至少五次',
+ '点燃篝火至少四次',
+ '第二、四路都部署过霜法师',
+ '点燃篝火至少七次，守住全部城防',
+ '封住沙门至少五次',
+ '通关时至少有三名三阶守军',
+ '封住沙门至少七次，英雄全程不倒下',
+ '用星盘召来至少四场星雨',
+ '每招英雄技能至少施放五次',
+ '用星盘召来至少八场星雨，守住全部城防'
 ]
 export function goalFor(i,rules=RULES){
  return i===6&&rules<3?'七种常驻守军各部署至少一次':goals[i]
@@ -135,6 +149,7 @@ export function achieved(i,s,log){
  if(s.status!=='win')return false
  const builds=log.filter(([,c])=>c.type==='build')
  const rows=(id,last=Infinity)=>new Set(builds.filter(([t,c])=>c.id===id&&t<last).map(([,c])=>c.row)).size
+ const fullKit=()=>['q','e','r'].every(k=>log.filter(([,c])=>c.type==='skill'&&c.id===k).length>=5)
  switch(i){
  case 0:return rows('ranger',180*30)===5
  case 1:return s.towers.filter(t=>t.tier===3).length>=2
@@ -144,7 +159,15 @@ export function achieved(i,s,log){
  case 5:return s.hero.deaths===0
  case 6:return new Set(builds.map(([,c])=>c.id).filter(id=>id!=='bomb')).size===(s.rules>=3?6:7)
  case 7:return !s.leaks
- case 8:return !s.leaks&&['q','e','r'].every(k=>log.filter(([,c])=>c.type==='skill'&&c.id===k).length>=5)
+ case 8:return !s.leaks&&fullKit()
+ case 9:case 15:return s.relic.uses>=4
+ case 10:return [1,3].every(row=>builds.some(([,c])=>c.id==='frost'&&c.row===row))
+ case 11:return s.relic.uses>=7&&!s.leaks
+ case 12:return s.relic.uses>=5
+ case 13:return s.towers.filter(t=>t.tier===3).length>=3
+ case 14:return s.relic.uses>=7&&!s.hero.deaths
+ case 16:return fullKit()
+ case 17:return s.relic.uses>=8&&!s.leaks
  default:return false
  }
 }

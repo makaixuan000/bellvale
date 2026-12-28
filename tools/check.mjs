@@ -11,11 +11,12 @@ import './save-test.mjs'
 import './hero-test.mjs'
 import './melee-test.mjs'
 import './boss-test.mjs'
+import './world-test.mjs'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const markup=bundle()
 assert(!markup.includes('type="module"')&&markup.includes('const __main='))
-const grids={forms:[7,2],heroes:[4,2],frontier:[4,4],melee:[4,3]}
-for(const file of ['cover','field1','field2','field3','allies','foes','items',...Object.keys(grids)]){
+const grids={forms:[7,2],heroes:[4,2],frontier:[4,4],melee:[4,3],realms:[4,6]}
+for(const file of ['cover','field1','field2','field3','field4','field5','field6','allies','foes','items',...Object.keys(grids)]){
  const img=readFileSync('assets/'+file+'.webp')
  assert(img.toString('ascii',8,12)==='WEBP'&&img.readUInt32LE(4)===img.length-8)
  if(grids[file]){
@@ -26,7 +27,7 @@ for(const file of ['cover','field1','field2','field3','allies','foes','items',..
  }
 }
 const music=[]
-for(const name of ['valley','orchard','forest','tide']){
+for(const name of ['valley','orchard','forest','tide','snow','sand','stars']){
  const bytes=readFileSync('assets/'+name+'.mp3')
  if(name==='valley')assert(bytes.length>800000)
  // Skip ID3v2 metadata and check the sync word on the first audio frame.
@@ -35,8 +36,8 @@ for(const name of ['valley','orchard','forest','tide']){
  assert(!music.some(track=>track.equals(bytes)),name+' duplicates another track')
  music.push(bytes)
 }
-assert.deepEqual(levels.map(l=>l.id),['1-1','1-2','1-3','2-1','2-2','2-3','3-1','3-2','3-3'])
-assert.deepEqual(levels.map(l=>l.waves.length),[5,6,7,5,6,7,5,6,7])
+assert.deepEqual(levels.map(l=>l.id),[1,2,3,4,5,6].flatMap(n=>[n+'-1',n+'-2',n+'-3']))
+assert.deepEqual(levels.map(l=>l.waves.length),Array.from({length:6},()=>[5,6,7]).flat())
 let count=0,checkpoint,lastRate=0,lastHealth=0
 for(const [i,l] of levels.entries()){
  const minutes=l.waves.length,end=duration(l)
@@ -74,13 +75,13 @@ for(const [i,l] of levels.entries()){
  const bosses=spawns.filter(x=>enemies[x.type].boss)
  assert.equal(bosses.length,Number(bossStage))
  if(bossStage){
-  assert.equal(bosses[0].type,['badger','moth','crab'][l.chapter-1])
+  assert.equal(bosses[0].type,['badger','moth','crab','mammoth','cobra','dragon'][l.chapter-1])
   assert.equal(bosses[0].t,final.at)
  }
  assert(l.events.length)
  for(const e of l.events){
   assert(e.at>=0&&e.at<e.end&&e.end<=end&&e.at<spawns.at(-1).t,l.id+' '+e.label)
-  assert(['flood','fog','haste','bounty'].includes(e.kind)&&e.label)
+  assert(['flood','fog','haste','bounty','blizzard','aegis'].includes(e.kind)&&e.label)
   assert(e.rows.length&&e.rows.every(n=>Number.isInteger(n)&&n>=0&&n<5))
  }
  for(const [c,r] of l.blocked)assert(c>=0&&c<7&&r>=0&&r<5)
@@ -140,7 +141,7 @@ archers[4][0]++
 assert(!achieved(0,{status:'win'},archers))
 // Both short and long campaigns require five casts per skill without a leak.
 const casts=Array.from({length:5},(_,t)=>['q','e','r'].map(id=>[t,{type:'skill',id}])).flat()
-for(const rules of [4,5,6]){
+for(const rules of [4,5,6,7]){
  const finale={status:'win',rules,leaks:0}
  assert(achieved(8,finale,casts))
  assert(!achieved(8,finale,casts.slice(0,-1)))

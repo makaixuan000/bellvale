@@ -7,9 +7,10 @@ const point=({x,y})=>[x,y]
 function advance(s,ticks){
  for(let i=0;i<ticks;i++)step(s)
 }
-for(const id of ['badger','moth','crab']){
+for(const id of ['badger','moth','crab','mammoth','cobra','dragon']){
  const spec=enemyFor(id),old=enemyFor(id,5),{skill}=spec
- assert(spec.hp>old.hp&&spec.damage>old.damage&&spec.speed<old.speed)
+ if(old)assert(spec.hp>old.hp&&spec.damage>old.damage&&spec.speed<old.speed)
+ else assert(spec.hp>16000&&spec.damage>120&&spec.speed<0.075)
  const contact=create(levels[0],0,RULES,team)
  spawn(contact,id,2,1,contact.hero.x+0.5)
  step(contact)
@@ -20,7 +21,7 @@ for(const id of ['badger','moth','crab']){
  assert.equal(act(s,{type:'build',id:'ranger',col:0,row:2}),'')
  assert.equal(act(s,{type:'build',id:'guard',col:5,row:2}),'')
  const [rear,front]=s.towers
- const targets=id==='moth'?[s.hero]:id==='crab'?[front,rear]:[front]
+ const targets={badger:[front],moth:[s.hero],crab:[front,rear],mammoth:[front,s.hero],cobra:[s.hero],dragon:[front,s.hero,rear]}[id]
  spawn(s,id,2,1)
  const boss=s.mobs[0],entry=boss.x,delay=Math.round(skill.delay*30)
  assert.equal(boss.hp,spec.hp)
@@ -31,10 +32,12 @@ for(const id of ['badger','moth','crab']){
  assert.deepEqual(events('warn').map(point),targets.map(point))
  assert.deepEqual(s.blasts.map(point),targets.map(point))
  if(id==='moth')assert.equal(s.mobs.filter(m=>m.type==='bat').length,2)
+ if(id==='cobra')assert.equal(s.mobs.filter(m=>m.type==='scarab').length,2)
  advance(s,delay-1)
  assert(targets.every(t=>t.hp===t.maxHp))
  step(s)
  assert.deepEqual(events('impact').map(point),targets.map(point))
+ if(id==='mammoth')assert(s.hero.attack>=2&&front.attack>=2)
  for(const t of [front,rear,s.hero])assert.equal(t.maxHp-t.hp,targets.includes(t)?skill.damage:0)
 
  // Trigger another cast at half health. Dodge the moon blast or kill its caster.

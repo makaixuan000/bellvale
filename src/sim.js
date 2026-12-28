@@ -1,7 +1,7 @@
 // 铃谷守卫战 • deterministic battle rules. All geometry in tile widths, clocks in seconds.
 import { levels, longLevels, legacyLevels } from './levels.js'
 
-export const RULES=6
+export const RULES=7
 
 export const units = {
   mill:   { name: '磨坊',   cost:75,  cd:12, hp:120, range:0,    period:10,   desc:'每 10 秒产 8 金，最多 3 座。' },
@@ -41,7 +41,7 @@ const classicEnemies = {
   crab:   { name:'铁钳海盗', hp:11000, speed:0.112, damage:68, leak:12, xp:8, gold:30, boss:true, desc:'双重轰击前后排，半血后进入狂暴。' }
 }
 const bossTiming={first:3,delay:2.4,cd:12,enragedCd:9}
-export const enemies = {
+const valleyEnemies = {
   ...classicEnemies,
   badger:{
     ...classicEnemies.badger,hp:7200,speed:0.09,damage:85,
@@ -59,8 +59,26 @@ export const enemies = {
     desc:'同时炮击最前排和最后排。分散部署，半血后轰击更频繁。'
   }
 }
+export const enemies={
+  ...valleyEnemies,
+  yak:{name:'冰甲牦牛',hp:330,speed:0.2,damage:48,leak:3,xp:3,gold:8,
+    desc:'半血前冰甲抵消一半物理伤害。先用火球或法术打碎冰甲。'},
+  scarab:{name:'流沙金甲虫',hp:212,speed:0.29,damage:37,leak:2,xp:2,gold:6,
+    desc:'半血后加速一半，穿门时会改变路线。留一招守住出口。'},
+  ray:{name:'星翼鳐',hp:142,speed:0.5,damage:0,leak:2,xp:2,gold:6,flying:true,
+    desc:'星盾护体时不受减速影响。先用星盘破盾，再用霜法师拦截。'},
+  mammoth:{name:'霜牙象王',hp:17400,speed:0.074,damage:128,leak:12,xp:8,gold:30,boss:true,
+    skill:{...bossTiming,name:'冰川践踏',damage:125,radius:1.09,color:'#62ddff'},
+    desc:'同时踏击前排和英雄，命中会冻住攻击。让英雄远离守军。'},
+  cobra:{name:'金冠蛇后',hp:19300,speed:0.072,damage:138,leak:12,xp:8,gold:30,boss:true,
+    skill:{...bossTiming,name:'蛇群伏击',damage:145,radius:1.24,color:'#ffb646'},
+    desc:'在英雄脚下掀起流沙，召出两只金甲虫。走出沙圈再封门。'},
+  dragon:{name:'星穹巨龙',hp:20700,speed:0.07,damage:155,leak:12,xp:8,gold:30,boss:true,
+    skill:{...bossTiming,name:'三星连坠',damage:120,radius:1.01,color:'#e194ff'},
+    desc:'三颗星同时砸向前排、后排和英雄。分开部署，及时躲圈。'}
+}
 export function enemyFor(id,rules=RULES) {
-  return (rules>=6?enemies:classicEnemies)[id]
+  return (rules>=7?enemies:rules>=6?valleyEnemies:classicEnemies)[id]
 }
 export const isFlying = id => !!enemies[id]?.flying
 const classicHeroes = {
@@ -110,7 +128,7 @@ const classicHeroes = {
     }
   }
 }
-export const heroes = {
+const valleyHeroes = {
   ...classicHeroes,
   hero:{
     ...classicHeroes.hero,role:'远程控制',range:3,damage:15,
@@ -139,13 +157,43 @@ export const heroes = {
     }
   }
 }
+export const heroes={
+  ...valleyHeroes,
+  snow:{
+    name:'雪狐术士',role:'冰冻控场',hp:165,range:3.35,damage:17,period:0.65,color:'#a4faff',
+    desc:'冰晶无视护甲，减速 1.5 秒。披上冰衣穿过敌群，点燃雪原篝火。',
+    skills:{
+      q:{name:'霜花绽',icon:'snowq',level:1,cd:7,radius:1.18,damage:55,stun:1.6,color:'#75eaff',desc:'在目标处绽放霜花，冻结周围 1.18 格内的敌人 1.6 秒。'},
+      e:{name:'镜冰衣',icon:'snowe',level:2,cd:15,radius:1.5,damage:54,selfHeal:60,invuln:2,color:'#aaeaff',desc:'冰晶震击身边 1.5 格，自身回复 60 生命，无敌 2 秒。'},
+      r:{name:'极光雪崩',icon:'snowr',level:4,cd:42,radius:2.25,damage:178,slow:6,stun:2.4,color:'#69ffdf',desc:'雪崩覆盖目标周围 2.25 格，冻结 2.4 秒，减速 6 秒。'}
+    }
+  },
+  sun:{
+    name:'沙隼猎手',role:'破甲穿透',hp:158,range:3.65,damage:23,period:0.75,color:'#ffd655',
+    desc:'远掷金刃，无视物理护甲。在沙门出口守候，用飞轮击穿整列敌军。',
+    skills:{
+      q:{name:'流金飞轮',icon:'sunq',level:1,cd:7,length:5.2,radius:0.54,damage:74,color:'#ffde66',desc:'向目标方向掷出 5.2 格金轮，穿透沿途所有敌人。'},
+      e:{name:'烈沙风暴',icon:'sune',level:2,cd:13,radius:1.85,damage:83,stun:1,slow:3,color:'#ffc764',desc:'扬起风沙，震晕周围 1.85 格内的敌人 1 秒，减速 3 秒。'},
+      r:{name:'烈日神矛',icon:'sunr',level:4,cd:42,radius:1.95,damage:310,color:'#ff9142',desc:'召唤金矛穿云而下，重创目标周围 1.95 格内的敌人。'}
+    }
+  },
+  star:{
+    name:'星辉灵猫',role:'连锁支援',hp:145,range:3.2,damage:15,period:0.62,color:'#d8a4ff',
+    desc:'星链无视护甲，最多连续命中 3 个目标，每次弹射伤害降低 30%。',
+    skills:{
+      q:{name:'双星引',icon:'starq',level:1,cd:7,radius:1.35,damage:72,slow:2,color:'#b399ff',desc:'双星相撞，伤害目标周围 1.35 格内的敌人，减速 2 秒。'},
+      e:{name:'星环脉冲',icon:'stare',level:2,cd:15,radius:1.85,damage:60,heal:55,color:'#98ffeb',desc:'释放星环，震击周围 1.85 格，为范围内友军恢复 55 生命。'},
+      r:{name:'星河坠落',icon:'starr',level:4,cd:42,radius:2.3,damage:236,stun:1.2,color:'#ef9cff',desc:'星雨轰击目标周围 2.3 格，震晕敌人 1.2 秒。'}
+    }
+  }
+}
 export function heroFor(id,rules=RULES) {
-  return (rules>=6?heroes:classicHeroes)[id]
+  return (rules>=7?heroes:rules>=6?valleyHeroes:classicHeroes)[id]
 }
 export const MAX_UNITS=6
-export function validTeam(team) {
+export function validTeam(team,rules=RULES) {
   if(!team||typeof team!=='object'||Array.isArray(team)||Object.keys(team).length!==2||
-     typeof team.hero!=='string'||!Object.hasOwn(heroes,team.hero)) return false
+     typeof team.hero!=='string'||!Object.hasOwn(heroes,team.hero)||!heroFor(team.hero,rules)) return false
   const ids=team.units
   return Array.isArray(ids)&&ids.length>0&&ids.length<=MAX_UNITS&&new Set(ids).size===ids.length&&
     Array.from(ids).every(id=>typeof id==='string'&&Object.hasOwn(units,id))
@@ -203,13 +251,14 @@ const goldColor='#ffe18b'
 const frostColor='#99eeff'
 
 export function create(level,rank=0,rules=RULES,team) {
-  if(rules>=3&&!validTeam(team)) throw Error('invalid team')
+  if(rules>=3&&!validTeam(team,rules)) throw Error('invalid team')
+  if(rules<7&&level.chapter>3) throw Error('invalid legacy level')
   const unlocked=rules>=3?team.units.slice():classicUnits.slice(0,lineups[level.id])
   // Original decks keep the same eight cooldowns when replayed, even under rules 4.
   const extended=unlocked.some(k=>!classicUnits.includes(k))
   if(extended&&rules<4) throw Error('invalid legacy team')
   const id=rules>=3?team.hero:'hero',hp=heroFor(id,rules).hp
-  const maxRank=rules>=4?levels.length:legacyLevels.length
+  const maxRank=rules>=7?levels.length:rules>=4?longLevels.length:legacyLevels.length
   const s={
     levelId:level.id, rules, rank:clamp(Math.trunc(rank)||0,0,maxRank), time:0, coins:level.coins, hp:baseHp,maxHp:baseHp,kills:0,wave:1,
     status:'play',offers:[],picked:[],unlocked,
@@ -218,6 +267,7 @@ export function create(level,rank=0,rules=RULES,team) {
       swing:0,face:1,invuln:0,rest:0,attack:0,goal:null},
     cursor:0,serial:1,blasts:[],leaks:0
   }
+  if(level.sites) s.relic={active:0,charge:0,cd:0,uses:0}
   return s
 }
 
@@ -367,6 +417,7 @@ export function act(s,cmd) {
   if(t) return '格子已被占用'
   if(id==='mill'&&s.towers.filter(a=>a.type==='mill').length>=3) return '最多建造 3 座磨坊'
   if(battle(s).level.blocked.some(p=>p[0]===col&&p[1]===row)) return '地形不允许部署'
+  if(battle(s).level.sites?.some(([c,r])=>c===col&&r===row)) return '让英雄走到这里启动机关'
   if(rowEffect(s,'flood',row)) return '水位退去后才能部署'
   const spec=units[id]
   if(s.cd[id]>0) return '冷却中，还需 '+Math.ceil(s.cd[id])+' 秒'
@@ -401,16 +452,24 @@ function wavePower(s,wave) {
 export function spawn(s,type,row,wave,entry=7.55) {
   const spec=enemyFor(type,s.rules), boss=!!spec.boss
   const hp=Math.round(spec.hp*(boss?1:wavePower(s,wave)))
-  s.mobs.push({uid:s.serial++,type,row,x:entry,y:row+0.5,hp,maxHp:hp,boss,
-    slow:0,stun:0,face:-1,swing:0,attack:0,special:spec.skill?.first??(boss||type==='sprout'?4:3),first:true,enraged:false})
+  const m={uid:s.serial++,type,row,x:entry,y:row+0.5,hp,maxHp:hp,boss,
+    slow:0,stun:0,face:-1,swing:0,attack:0,special:spec.skill?.first??(boss||type==='sprout'?4:3),first:true,enraged:false}
+  if(s.relic&&!boss&&rowEffect(s,'aegis',row)) m.shield=Math.round(hp*0.35)
+  s.mobs.push(m)
 }
 function damage(s,m,amount,physical=false,color='#ffd194') {
   if(!alive(m)) return
-  if(physical&&m.type==='shell') amount*=0.5
+  if(physical&&(m.type==='shell'||m.type==='yak'&&m.hp>m.maxHp/2)) amount*=0.5
   if(physical&&m.type==='turtle') amount*=0.35
   if(s.focus===m.uid&&has(s,'focus')) amount*=1.35
   if(has(s,'hunter')&&(m.boss||m.hp<m.maxHp*0.5)) amount*=1.5
-  m.hp=Math.max(0,m.hp-Math.round(amount*(1+0.02*s.rank)))
+  let dealt=Math.round(amount*(1+0.02*s.rank))
+  if(m.shield) {
+    const absorbed=Math.min(m.shield,dealt)
+    m.shield-=absorbed;dealt-=absorbed
+    if(!m.shield) ring(s,m,0.5,'#c797ff')
+  }
+  m.hp=Math.max(0,m.hp-dealt)
   if(color!==null) effect(s,'hit',m,0.14,color)
   if(m.hp>0) return
   const spec=enemyFor(m.type,s.rules)
@@ -530,6 +589,34 @@ function slide(s,h,end) {
   if(freeFraction(s,h,{x:end.x,y:h.y})===1) h.x=end.x
   if(freeFraction(s,h,{x:h.x,y:end.y})===1) h.y=end.y
 }
+// Standing on either site operates the pair, with a shared cooldown. Progress
+// belongs to the battle and replays from the same movement commands as combat.
+function operateSites(s,level,dt) {
+  const r=s.relic,h=s.hero
+  r.cd=dec(r.cd,dt)
+  r.active=dec(r.active,dt)
+  if(r.cd||h.respawn||!level.sites.some(([c,row])=>c===Math.floor(h.x)&&row===Math.floor(h.y))) return
+  if(level.chapter===6) {
+    r.charge=Math.min(2,r.charge+dt)
+    if(r.charge<2-1e-9||!s.mobs.some(alive))return
+    r.charge=0
+    for(const m of s.mobs) if(alive(m)) {
+      effect(s,'meteor',m,0.65,'#ffef94')
+      if(m.shield)m.shield=0
+      damage(s,m,150,false,'#fff1aa')
+    }
+  }
+  r.uses++
+  r.cd=level.chapter===5?21:24
+  r.active=level.chapter===4?15:level.chapter===5?12:0
+  const color=level.chapter===4?'#ffb445':level.chapter===5?'#5affdb':'#ffef94'
+  text(s,h,level.chapter===4?'篝火点燃':level.chapter===5?'沙门封印':'星雨降临',color)
+  for(const [c,row] of level.sites)ring(s,{x:c+0.5,y:row+0.5},0.8,color)
+}
+
+function warm(s) {
+  return s.relic?.active>0&&battle(s).level.chapter===4
+}
 function heroTick(s,input,dt) {
   const h=s.hero
   h.invuln=dec(h.invuln,dt)
@@ -581,6 +668,7 @@ function heroTick(s,input,dt) {
   }
   if(!target) return
   h.face=target.x<h.x?-1:1;h.swing=0.18;h.attack=spec.period/(has(s,'haste')?1.35:1)
+  if(warm(s))h.attack/=1.2
   const power=(spec.damage+(h.level-1)*1.2)*(has(s,'sprint')?1.3:1)
   if(spec.melee) {
     effect(s,'slash',h,0.22,spec.color,{hero:h.id,x2:target.x,y2:target.y,radius:spec.range})
@@ -598,10 +686,30 @@ function heroTick(s,input,dt) {
     })
   } else beam(s,'shot',h,target,spec.color)
   if(h.id==='luna') target.slow=Math.max(target.slow,1)
+  if(h.id==='snow') target.slow=Math.max(target.slow,1.5)
   // New hero projectiles draw the hit flash at the end of their flight.
-  damage(s,target,power,h.id!=='luna',s.rules>=6?null:undefined)
+  if(h.id==='star')return chain(s,target,power,3,0.7,spec.color)
+  damage(s,target,power,!['luna','snow','sun'].includes(h.id),s.rules>=6?null:undefined)
   if(spec.splash) for(const m of s.mobs) {
     if(m!==target&&alive(m)&&dist(target,m)<=spec.splash) damage(s,m,power*spec.cleave,true)
+  }
+}
+
+function chain(s,target,amount,limit,falloff,color) {
+  const hit=new Set()
+  let to=target
+  while(to&&hit.size<limit) {
+    hit.add(to.uid)
+    damage(s,to,amount*falloff**(hit.size-1),false,color)
+    const from=to
+    to=null
+    let reach=1.6
+    for(const m of s.mobs) {
+      if(hit.has(m.uid)||!alive(m)) continue
+      const d=dist(m,from)
+      if(d<=reach) {reach=d;to=m}
+    }
+    if(to&&hit.size<limit)beam(s,'arc',from,to,'#cebdff')
   }
 }
 
@@ -656,7 +764,9 @@ function operate(s,t,dt) {
     text(s,t,'+'+income)
     return
   }
-  const period=spec.period/(has(s,'echo')?1.2:1)
+  let period=spec.period/(has(s,'echo')?1.2:1)
+  if(warm(s))period/=1.2
+  else if(s.relic&&!spec.melee&&t.type!=='guard'&&rowEffect(s,'blizzard',t.row))period/=0.7
   if(spec.melee) return meleeAttack(s,t,period,power)
   const radius=attackRange(s,t)
   if(t.type==='priest') {
@@ -688,20 +798,8 @@ function operate(s,t,dt) {
   t.attack=period;t.swing=0.18;t.face=target.x<t.x?-1:1
   const amount=spec.damage*power
   if(t.type==='coil') {
-    const hit=new Set()
-    let from=t,to=target
-    while(to&&hit.size<4) {
-      beam(s,'arc',from,to,'#cebdff')
-      hit.add(to.uid)
-      damage(s,to,amount*0.85**(hit.size-1),false,'#e0cdff')
-      from=to;to=null
-      let reach=1.6
-      for(const m of s.mobs) {
-        if(hit.has(m.uid)||!alive(m)) continue
-        const d=dist(m,from)
-        if(d<=reach) {reach=d;to=m}
-      }
-    }
+    beam(s,'arc',t,target,'#cebdff')
+    chain(s,target,amount,4,0.85,'#e0cdff')
   } else if(t.type==='ember') {
     beam(s,'shot',t,target,'#ff9445')
     blast(s,target,1.15,amount,0,0,'#ff994e')
@@ -746,7 +844,10 @@ function special(s,m,dt) {
     }
   } else if(m.boss) {
     m.special=m.enraged?(skill?.enragedCd??7):(skill?.cd??10)
-    if(m.type==='moth') {
+    if(m.type==='cobra') {
+      spawn(s,'scarab',0,s.wave);spawn(s,'scarab',4,s.wave)
+      mark(s,m,s.hero,skill.radius,skill.damage,skill)
+    } else if(m.type==='moth') {
       const n=Math.floor(s.time/10)%2
       spawn(s,'bat',n,s.wave);spawn(s,'bat',4-n,s.wave)
       if(skill) mark(s,m,s.hero,skill.radius,skill.damage,skill)
@@ -760,6 +861,19 @@ function special(s,m,dt) {
         return
       }
       mark(s,m,front,skill.radius,skill.damage,skill)
+      if(m.type==='mammoth'||m.type==='dragon') {
+        // Do not silently stack all circles on the hero when no towers remain.
+        const marked=[front]
+        const extra=p=>{
+          const open=q=>marked.every(a=>dist(a,q)>skill.radius)
+          const fallback=[{x:1.5,y:0.5},{x:5.5,y:4.5},{x:3.5,y:2.5}]
+          const target=p&&open(p)?p:fallback.find(open)
+          marked.push(target)
+          mark(s,m,target,skill.radius,skill.damage,skill)
+        }
+        extra(s.hero)
+        if(m.type==='dragon')extra(targets.at(-1))
+      }
       if(m.type==='crab') {
         let rear=targets.length>1?targets.at(-1):s.hero
         // With no separate rear guard, keep the two shells on distinct tiles.
@@ -769,6 +883,19 @@ function special(s,m,dt) {
     }
   }
 }
+function crossGate(s,m,sites) {
+  const i=sites.findIndex(([c,r])=>m.row===r&&m.x>=c+0.5&&m.x<=c+1.08)
+  if(i===-1)return
+  m.crossed=true
+  if(s.relic.active) {
+    m.slow=Math.max(m.slow,3.5)
+    ring(s,m,0.4,'#5affdb')
+    return
+  }
+  ring(s,m,0.5,'#ffbd59')
+  m.row=sites[1-i][1];m.y=m.row+0.5
+  ring(s,m,0.5,'#ffbd59')
+}
 function approach(s,m,dt) {
   m.swing=dec(m.swing,dt)
   m.attack=dec(m.attack,dt)
@@ -777,6 +904,7 @@ function approach(s,m,dt) {
   if(m.boss||m.type==='shaman'||m.type==='sprout') special(s,m,dt)
   const spec=enemyFor(m.type,s.rules)
   if(!isFlying(m.type)) {
+    if(s.relic&&!m.boss&&!m.crossed&&battle(s).level.chapter===5)crossGate(s,m,battle(s).level.sites)
     let block=null
     for(const a of s.towers) {
       if(!alive(a)||m.row!==a.row||m.x-a.x>0.67||m.x-a.x< -0.12) continue
@@ -798,9 +926,10 @@ function approach(s,m,dt) {
       return
     }
   }
-  const slow=m.slow>0?(m.boss?0.8:0.55):1
+  const slow=m.slow>0&&!(m.type==='ray'&&m.shield)?(m.boss?0.8:0.55):1
   const rageSpeed=s.rules>=6?1.2:1.3
-  m.x-=dt*spec.speed*slow*(m.enraged?rageSpeed:1)*(rowEffect(s,'haste',m.row)?1.3:1)
+  const rush=m.type==='scarab'&&m.hp<=m.maxHp/2?1.5:1
+  m.x-=dt*spec.speed*slow*(m.enraged?rageSpeed:1)*(rowEffect(s,'haste',m.row)?1.3:1)*rush
   if(m.x<=0) {
     s.hp=Math.max(0,s.hp-spec.leak)
     s.leaks++
@@ -838,13 +967,17 @@ export function step(s,input={},dt=1/30) {
     spawn(s,a.type,a.row,a.wave)
   }
   heroTick(s,input,dt)
+  if(s.relic)operateSites(s,level,dt)
   for(const t of s.towers) if(alive(t)) operate(s,t,dt)
   for(const b of s.blasts) {
     b.delay=dec(b.delay,dt)
     if(b.delay>0||!s.mobs.some(m=>m.uid===b.source&&alive(m))) continue
     if(b.boss) effect(s,'impact',b,0.55,b.color,{...b,total:0.55})
     else ring(s,b,b.radius,'#ff663e')
-    for(const a of [s.hero,...s.towers]) if(dist(b,a)<=b.radius) hurt(s,a,b.damage)
+    for(const a of [s.hero,...s.towers]) if(dist(b,a)<=b.radius) {
+      if(b.boss==='mammoth'&&!a.invuln&&a.type!=='mill')a.attack=Math.max(a.attack,2)
+      hurt(s,a,b.damage)
+    }
   }
   s.blasts=s.blasts.filter(b=>b.delay>0)
   const count=s.mobs.length

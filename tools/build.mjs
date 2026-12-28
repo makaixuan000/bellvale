@@ -19,8 +19,8 @@ export function bundle(){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const target=new URL('dist/',base)
  mkdirSync(new URL('assets/',target),{recursive:true})
- const music=['valley','orchard','forest','tide'].map(track=>'assets/'+track+'.mp3')
- for(const name of ['style.css','portrait.css',...music,...['allies','forms','heroes','frontier','melee','foes','items','cover','field1','field2','field3'].map(n=>'assets/'+n+'.webp')]){
+ const music=['valley','orchard','forest','tide','snow','sand','stars'].map(track=>'assets/'+track+'.mp3')
+ for(const name of ['style.css','portrait.css',...music,...['allies','forms','heroes','frontier','realms','melee','foes','items','cover','field1','field2','field3','field4','field5','field6'].map(n=>'assets/'+n+'.webp')]){
   copyFileSync(new URL(name,base),new URL(name,target))
  }
  writeFileSync(new URL('index.html',target),bundle())

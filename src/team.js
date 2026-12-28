@@ -28,12 +28,16 @@ const recommended=[
  ['mill','ranger','hammer','ember','frost','coil'],
  ['mill','ranger','wing','ember','frost','coil']
 ]
+const expedition=['mill','ranger','ember','frost','priest','coil']
+const localHero=i=>['snow','sun','star'][Math.floor(i/3)-3]
+// The second sky arena keeps the healer's two demonstration tiles free.
+export const previewLevel=hero=>levels[({snow:9,sun:12,star:16})[hero]??0]
 const frontLine=['spear','hammer','fang','wing']
 // Keep the four front-line choices. Support the frost challenge and late armor.
 const support=i=>i===3?'frost':i>=6?'ember':'ranger'
 export function draftTeam(i,team,melee=false){
- const ids=melee?['mill',support(i),...frontLine]:team?.units||recommended[i]
- return {i,hero:team?.hero||'hero',units:[...ids],detail:melee?'spear':ids.includes('ranger')?'ranger':ids[0],swap:'',tab:melee?'army':'heroes'}
+ const ids=melee?['mill',support(i),...frontLine]:team?.units||recommended[i]||expedition
+ return {i,hero:team?.hero||localHero(i)||'hero',units:[...ids],detail:melee?'spear':ids.includes('ranger')?'ranger':ids[0],swap:'',tab:melee?'army':'heroes'}
 }
 export function toggleUnit(d,id){
  const at=d.units.indexOf(id)
@@ -61,7 +65,7 @@ export function moves(h){
 }
 function heroPane(d){
  const h=heroes[d.hero]
- return `<div class="rosterTitle"><b>选择英雄</b><span>全员远程对空，全队击杀帮英雄升级</span></div>
+ return `<div class="rosterTitle"><b>选择英雄</b><span>${localHero(d.i)?'本章推荐 · '+heroes[localHero(d.i)].name+'　可自由换人':'全员远程对空，全队击杀帮英雄升级'}</span></div>
  <div class="heroPicks">${Object.entries(heroes).map(([id,u])=>
   `<button data-code="leader:${id}" aria-pressed="${d.hero===id}">${icon(id,120)}<b>${u.name}</b><span>${u.role}</span></button>`).join('')}</div>
  <div class="heroBio"><div>生命 ${h.hp}　普攻 ${h.damage} / ${h.period} 秒　射程 ${h.range} 格</div>${h.desc}</div>${moves(h)}`
@@ -85,6 +89,7 @@ function teamAdvice(d){
  if(!['ranger','ember','frost','coil','wing'].some(includes))return '缺少对空守军，建议带弓手或飞戟卫。'
  if(d.i===0&&!includes('ranger'))return '本关的额外挑战需要弓手。'
  if(d.i===3&&!includes('frost'))return '本关的额外挑战需要霜法师。'
+ if(d.i===10&&!includes('frost'))return '本关的额外挑战需要霜法师。'
  if(d.i===6&&(d.units.length<6||includes('bomb')))return '想拿挑战印记，需带六种常驻守军。'
  if(frontLine.every(includes))return '战锤守前排，长枪站身后。影爪守边路，飞戟优先对空。'
  if(includes('spear')&&includes('guard'))return '长枪兵放在盾卫身后一格，可以隔盾攻击整排敌人。'
@@ -116,13 +121,13 @@ export function previewMarkup(id,key,back,rules=RULES){
 // A separate, short encounter. Use the combat code for both targeting and effects.
 // No replay log, progress, cooldowns or achievements are shared with the real run.
 export function playPreview(canvas,hero,id,reduced,rules=RULES){
- const level=levels[0],s=create(level,0,rules,{hero,units:['guard']})
+ const level=previewLevel(hero),s=create(level,0,rules,{hero,units:['guard']})
  const h=s.hero
  h.x=id==='e'?3.35:1.85
  h.level=heroFor(hero,rules).skills[id].level
  h.attack=5
- if(hero==='bear'&&id==='e')h.hp=100
- if(hero==='luna'&&id==='e'){
+ if(['bear','snow'].includes(hero)&&id==='e')h.hp=100
+ if(['luna','star'].includes(hero)&&id==='e'){
   h.hp=60
   for(const row of [1,3]){
    act(s,{type:'build',id:'guard',col:3,row})

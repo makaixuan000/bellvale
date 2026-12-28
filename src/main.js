@@ -2,10 +2,16 @@ import {levels} from './levels.js'
 import {step,act,RULES,heroes,heroFor,enemyFor,isFlying,skillLevel,validTeam,units,enemies,perks,upgradeCost,sellValue,multiplier} from './sim.js'
 import {draw,icon,paintIcons,pointer,loadArt,targetAt,forms} from './art.js'
 import {read,persist,fresh,restore,parseSave,rankOf,runIndex,runLevel,nextStage,canEnter,goals,goalFor,achieved} from './save.js'
-import {draftTeam,toggleUnit,teamMarkup,unitInfo,previewMarkup,playPreview,playLord,tactics,moves} from './team.js'
+import {draftTeam,toggleUnit,teamMarkup,unitInfo,previewLevel,previewMarkup,playPreview,playLord,tactics,moves} from './team.js'
 
 const $=id=>document.getElementById(id)
-const chapters=['晴铃果园','暮光密林','潮汐群岛'],foes=['badger','moth','crab']
+const chapters=['晴铃果园','暮光密林','潮汐群岛','极光雪原','金沙遗都','星轨天城']
+const foes=['badger','moth','crab','mammoth','cobra','dragon']
+const landmarks={
+ 4:{icon:'firepit',name:'篝火',go:'点火',active:'暖焰',hint:'站上篝火，全军加快攻击 15 秒，抵御暴雪。'},
+ 5:{icon:'gate',name:'沙门',go:'封门',active:'封印',hint:'地面小怪会穿门换路。站上沙门封印双门 12 秒，过门敌人减速。'},
+ 6:{icon:'orrery',name:'星盘',go:'蓄能',active:'星雨',hint:'站上星盘累计 2 秒，召来全屏星雨，击破敌方星盾。'}
+}
 const page=$('page'),battle=$('battle'),modal=$('modal'),field=$('field'),music=$('bgm')
 const touch=window.matchMedia?.('(pointer: coarse)').matches
 const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -25,14 +31,14 @@ const stars=n=>'<span class="stars">'+'★'.repeat(n)+'☆'.repeat(3-n)+'</span>
 const rank=()=>rankOf(profile)
 const total=levels.length
 const next=()=>nextStage(profile)
-const chapterNotes=['树桩与岩石 · 顺风道','蘑菇与岩林 · 浓雾','礁石与浅滩 · 涨潮']
+const chapterNotes=['顺风道敌人加速','浓雾缩短射程','涨潮封锁浅滩','点燃篝火御寒','封印换路沙门','召唤破盾星雨']
 const battleIndex=()=>runIndex(profile.run)
 const mask=()=>!modal.hidden
 const soundLabel=()=>profile.audio?'声音 · 开':'声音 · 关'
 function resize(){$('game').style.transform='translate(-50%,-50%) scale('+Math.min(innerWidth/1440,innerHeight/900)+')'}
 resize();window.addEventListener('resize',resize)
-const tracks=['valley','orchard','forest','tide']
-const themes=['铃谷守卫战','风车与麦穗','月灯微光','乘风出港']
+const tracks=['valley','orchard','forest','tide','snow','sand','stars']
+const themes=['铃谷守卫战','风车与麦穗','月灯微光','乘风出港','雪落炉边','驼铃逐日','银河圆舞曲']
 let chapterMusic=0,interacted=false
 music.volume=.28
 function playTheme(chapter){
@@ -84,15 +90,16 @@ function home(){
  const r=profile.run
  html(page,`<div class="brand"><h1>铃谷守卫战</h1><span>✦ BELLVALE ✦</span></div>
  <div class="homeActions">${r?btn('resume','继续守卫　'+levels[runIndex(r)].id+'　'+clock(r.tick/30),'big gold'):btn('quick',next()===-1?'重返铃谷':rank()?'继续冒险　'+levels[next()].id:'开始冒险　▶','gold big')}
- ${btn('map','选择关卡　　'+rank()+' / '+total,'blue')}</div>
+ ${btn('map','选择世界　　'+rank()+' / '+total+' 关','blue')}</div>
  <div class="bar"><div class="actions">${btn('book','战斗图鉴','chip')+btn('help','玩法说明','chip')}</div>
  <div class="actions">${btn('sound',soundLabel(),'chip')+btn('archive',saveOK?'本地存档':'存档异常','chip')}</div></div>`)
 }
 function map(){
  playTheme(0)
  screen='map';close();s=null;battle.hidden=true;page.hidden=false
- html(page,`<section class="shade"><div><h2 class="screenTitle">选择关卡</h2><div class="chapters">${chapters.map((name,i)=>
- `<div class="chapter"><div class="paint" style="background-image:url(assets/field${i+1}.webp)">${icon(foes[i],202)}<b>第${'一二三'[i]}章</b></div><h3>${name}</h3><div class="chapterNote">${chapterNotes[i]}</div>${[i*3,i*3+1,i*3+2].map(j=>{
+ html(page,`<section class="shade"><div><h2 class="screenTitle">选择世界</h2><div class="chapters">${chapters.map((name,i)=>
+ `<div class="chapter world${i+1}"><div class="paint" style="background-image:url(assets/field${i+1}.webp)">${icon(foes[i],130)}
+ <div class="chapterTitle"><b>第${'一二三四五六'[i]}章</b><h3>${name}</h3><div class="chapterNote">${chapterNotes[i]}</div></div></div>${[i*3,i*3+1,i*3+2].map(j=>{
  const unlocked=canEnter(profile,j),level=levels[j]
  return '<button data-code="brief:'+j+'" class="level '+(unlocked?'blue':'btn')+'" '+(unlocked?'':'disabled')+'><span>'+level.id+'　'+level.name+(profile.seals[j]?" ✦":"")+'</span><small class="waveCount">'+level.waves.length+' 波</small>'+(unlocked?stars(profile.stars[j]):'<small>待解锁</small>')+'</button>'
  }).join('')}</div>`).join('')}</div>
@@ -102,8 +109,8 @@ function terrainMap(m){
  const cells=Array.from({length:35},(_,i)=>{
   const c=i%7,r=Math.floor(i/7)
   const at=([x,y])=>x===c&&y===r
-  const type=m.rocks.some(at)?'rock':m.blocked.some(at)?['stump','mushroom','beach'][m.chapter-1]:i===17?'pennant':''
-  return '<span>'+(type?icon(type,32):'')+'</span>'
+  const type=m.sites?.some(at)?landmarks[m.chapter].icon:m.rocks.some(at)?'rock':m.blocked.some(at)?['stump','mushroom','beach','iceblock','ruin','crystal'][m.chapter-1]:i===17?'pennant':''
+  return '<span'+(m.sites?.some(at)?' class="landmark"':'')+'>'+(type?icon(type,32):'')+'</span>'
  })
  return `<div class="scoutMap biome${m.chapter}" role="img" aria-label="五路七列，${m.blocked.length} 处障碍。红旗为英雄起点。">${cells.join('')}</div>`
 }
@@ -118,14 +125,15 @@ function brief(i){
  const m=levels[i],types=[...new Set(m.waves.flatMap(w=>w.spawns.map(a=>a.type)))]
  playTheme(m.chapter)
  const run=profile.run
- const initial=types.find(k=>enemies[k].boss)||types.find(isFlying)||types.at(-1)
+ const initial=types.find(k=>enemies[k].boss)||types.find(k=>['yak','scarab','ray'].includes(k))||types.find(isFlying)||types.at(-1)
+ const site=landmarks[m.chapter]
  panel(`<div class="scout">
  <div class="eyebrow">${chapters[m.chapter-1]}　/　${m.id}　·　${m.waves.length} 波　约 ${m.waves.length} 分钟</div>
  <h2>${m.name}</h2><p>${m.story}</p>
  <div class="route">${terrainMap(m)}
  <div class="report"><div class="danger"><b>难度　${m.difficulty} / ${total}</b><div>${levels.map((_,j)=>'<i class="'+(j<=i?'on':'')+'"></i>').join('')}</div></div>
  <b>地形　</b>${m.terrain}<br><b>布阵　</b>${m.hint}
- <small>红旗是起点，障碍格禁入禁建。点敌人看弱点。</small></div></div>
+ <small>${site?'点金框里的'+site.name+(touch?'':'或按 F')+'派英雄前往。两处机关共享冷却，留在原地可再次启动。':'红旗是起点，障碍格禁入禁建。点敌人看弱点。'}</small></div></div>
  <div class="brief">${types.map(k=>`<button data-code="scout:${k}" aria-pressed="${k===initial}">${icon(k,68)}<span>${enemies[k].name}</span>${isFlying(k)?'<small>飞</small>':''}</button>`).join('')}</div>
  <div id="foeInfo" aria-live="polite">${foeHint(initial)}</div>
  <div class="challenge">✦　额外挑战　${goals[i]}并通关。${profile.seals[i]?' 已达成':''}</div>
@@ -136,7 +144,8 @@ function prepare(i,melee=false){
  if(!canEnter(profile,i))return
  if(s&&s.status!=='play')map()
  playTheme(levels[i].chapter)
- draft=draftTeam(i,profile.team,melee)
+ // The new worlds each remember their own party. Keep legacy preferences intact.
+ draft=draftTeam(i,i<9?profile.team:profile.parties?.[levels[i].chapter-4],melee)
  renderTeam()
 }
 function renderTeam(){
@@ -155,7 +164,7 @@ function preview(id){
 function heroBook(id){
  previewHero=id;previewBack='guide:'+id
  const u=heroFor(id,s?.rules)
- const tabs=Object.keys(heroes).map(k=>`<button class="typeTab" data-code="guide:${k}" aria-pressed="${id===k}">${heroFor(k,s?.rules).name}</button>`).join('')
+ const tabs=Object.keys(heroes).filter(k=>heroFor(k,s?.rules)).map(k=>`<button class="typeTab" data-code="guide:${k}" aria-pressed="${id===k}">${heroFor(k,s?.rules).name}</button>`).join('')
  panel(`<h2>英雄图鉴</h2><div class="typeTabs heroTabs">${tabs}</div>
  <div class="guide"><div>${icon(id,224)}<h3>${u.name} · ${u.role}</h3><p>${u.desc}</p>
  <b>生命 ${u.hp}　射程 ${u.range} 格　普攻 ${u.damage} / ${u.period} 秒</b></div>
@@ -166,10 +175,10 @@ function heroBook(id){
 function help(){
  panel(`<div class="eyebrow">守铃人的第一课</div><h2>如何守住铃谷</h2><div class="help">
  <div><b>01　先建立防线</b>每张地图都能从首关开始。任选一位英雄和至多六张兵牌。点兵牌${touch?'':'或按 1–6'}，再点空地部署。再点同一张牌取消。开局试试左侧磨坊，中路第二列放弓手。右侧会提前 7 秒提示来敌。</div>
- <div><b>02　操控英雄</b>${touch?'点空地移动，点敌人让全军优先集火。':'WASD 或右键地面移动，右键敌人让全军优先集火。'}${s&&s.rules<6?'点地会绕开障碍。':'五位英雄都能远程对空，近战兵守前排。'}阵亡 8 秒后归队。</div>
+ <div><b>02　操控英雄</b>${touch?'点空地移动，点敌人让全军优先集火。':'WASD 或右键地面移动，右键敌人让全军优先集火。'}${s&&s.rules<6?'点地会绕开障碍。':'所有英雄都能远程对空，近战兵守前排。'}阵亡 8 秒后归队。</div>
  <div><b>03　把技能留给危险时刻</b>${touch?'第一、三招要点目标，第二招在身边生效。':'Q 和 R 瞄准指针，E 在身边生效。'}全队击杀帮英雄升级，1、2、4 级依次解锁三招。点英雄头像可试招。</div>
  <div><b>04　管理你的金币</b>${s?'每秒自然获得 '+(l.income??2)+' 金。':'每张地图的三关每秒分别获得 6、5、4 金。'}点守军升级或出售，最高三阶，每阶都有新外观。${touch?'点「布阵」暂停。':'空格暂停布阵，Esc 打开菜单或取消选择。'}</div>
- <div><b>05　记住路上的标记</b>金色双倍赏金，橙色加速，紫雾缩短射程但不影响近战兵，蓝潮禁止部署。每局可选三次祝福，暂停时可查看时间。</div>
+ <div><b>05　记住路上的标记</b>金色赏金翻倍，橙色加速，紫雾缩短射程，蓝潮禁止部署。新世界里点篝火、沙门或星盘${touch?'':'，或按 F'}，让英雄前往启动机关。</div>
  <div><b>06　守住铃塔</b>左侧屋顶的爱心是城防。漏怪会扣城防，归零即失败。零漏怪三星，漏 1–3 只两星。每关首胜全军永久伤害 +2%。</div></div>
  <div class="actions">${btn('book','战斗图鉴','blue')+btn(s?'pause':'close','知道了','gold')}</div>`,s?'pause':'close',true)
 }
@@ -178,13 +187,14 @@ function lordDemo(id){
  panel(`<h2>${u.name} · ${a.name}</h2>
  <canvas id="arena" width="1440" height="664" aria-label="${a.name}技能演示"></canvas>
  <div class="demoCaption">预警 ${a.delay} 秒　·　范围伤害 ${a.damage}　·　冷却 ${a.cd} 秒，狂暴后 ${a.enragedCd} 秒<br>${u.desc}</div>
- <div class="actions demoButtons">${btn('enemy:boss','返回图鉴')+foes.map(k=>btn('showLord:'+k,enemies[k].name+(k===id?' ↻':''),k===id?'gold':'blue')).join('')}</div>`,'enemy:boss',true)
+ <div class="actions demoButtons">${btn('enemy:boss','返回图鉴')+foes.filter(k=>enemyFor(k,s?.rules)?.skill).map(k=>btn('showLord:'+k,enemies[k].name+(k===id?' ↻':''),k===id?'gold':'blue')).join('')}</div>`,'enemy:boss',true)
  playLord($('arena'),levels[foes.indexOf(id)*3+2],id,reduced?.matches)
 }
 function book(group=''){
  const category=([id,u])=>u.boss?'boss':isFlying(id)?'air':'land'
- const tabs=group?`<div class="typeTabs enemyTabs">${Object.entries({land:'地面',air:'飞行',boss:'领主'}).map(([k,t])=>`<button class="typeTab" data-code="enemy:${k}" aria-pressed="${k===group}">${t} · ${Object.entries(enemies).filter(e=>category(e)===k).length}</button>`).join('')}</div>`:''
- const list=group?Object.entries(enemies).filter(e=>category(e)===group).map(([k])=>[k,enemyFor(k,s?.rules)]):Object.entries(units)
+ const bestiary=Object.keys(enemies).map(k=>[k,enemyFor(k,s?.rules)]).filter(([,u])=>u)
+ const tabs=group?`<div class="typeTabs enemyTabs">${Object.entries({land:'地面',air:'飞行',boss:'领主'}).map(([k,t])=>`<button class="typeTab" data-code="enemy:${k}" aria-pressed="${k===group}">${t} · ${bestiary.filter(e=>category(e)===k).length}</button>`).join('')}</div>`:''
+ const list=group?bestiary.filter(e=>category(e)===group):Object.entries(units)
  const cards=list.map(([k,u])=>{
   if(u.skill)return `<article class="lordCard"><div>${icon(k,148)}<b>${u.name}</b></div>
    <div class="lordStats"><b>生命 ${u.hp}　普攻 ${u.damage}</b><i>移速 ${u.speed} 格/秒 · 破城即败</i>
@@ -193,7 +203,7 @@ function book(group=''){
   const stats=group?'生命 '+u.hp+' · 速度 '+u.speed+' 格/秒 · 漏扣 '+u.leak:tactics[k][0]+' · '+u.cost+' 金 · '+u.cd+' 秒'
   return `<article>${icon(k,83)}<div><b>${u.name}</b><i>${stats}</i>${u.desc}</div></article>`
  }).join('')
- const link=group?'':btn('guide:'+(s?.hero.id||'hero'),Object.keys(heroes).map(key=>icon(key,43)).join('')+'<b>英雄图鉴 · 试招</b>','heroLink')
+ const link=group?'':btn('guide:'+(s?.hero.id||'hero'),Object.keys(heroes).filter(k=>heroFor(k,s?.rules)).map(key=>icon(key,38)).join('')+'<b>英雄图鉴 · 试招</b>','heroLink')
  panel(`<h2>${group?'敌军图鉴':'战斗图鉴'}</h2>${tabs}<div class="book">${cards}</div>
  ${group==='boss'&&(!s||s.rules>=6)?'<div class="formNote">领主半血时狂暴，攻击和施法更快。看到预警圈后有 '+enemies.badger.skill.delay+' 秒撤离。</div>':''}
  <div class="actions">${link+btn(group?'book':'enemy',group?'查看友军':'查看敌军','blue')+btn('forms:ranger','升阶图鉴','gold')+btn(s?'pause':'close','返回')}</div>`,s?'pause':'close',true)
@@ -230,7 +240,11 @@ function start(i,resume=false){
   if(!draft||draft.i!==i||draft.swap)return
   const team={hero:draft.hero,units:[...draft.units]}
   if(!validTeam(team))return
-  profile.team=team
+  if(i<9)profile.team=team
+  else{
+   profile.parties??=[null,null,null]
+   profile.parties[levels[i].chapter-4]=team
+  }
   profile.run={i,rules:RULES,team,tick:0,log:[]}
  }
  const r=profile.run
@@ -244,6 +258,9 @@ function start(i,resume=false){
  const defense=$('defense')
  defense.dataset.chapter=l.chapter
  html(defense,`${icon('heart',46)}<b>城防</b><span id="hp"></span>`)
+ const site=landmarks[l.chapter]
+ show('relic',!!site)
+ if(site)html($('relic'),`${icon(site.icon,51)}<b>${site.name}</b><span id="relicState"></span>`)
  html($('hud'),`<h3>${levels[runIndex(r)].id}　${l.name}</h3><div class="meter">${icon("gold",36)}<span id="coins"></span></div>
  <div class="wave"><div id="wave"></div><div class="track"><i id="progress"></i></div></div>
  <div class="meter" id="clock"></div>${btn('speed','1×','btn small')+btn('tactical','Ⅱ 布阵','blue small')+btn('pause','菜单','btn small')}`)
@@ -264,7 +281,8 @@ function pause(){
  if(!s||s.status!=='play')return
  save();panel(`<div class="eyebrow">${l.name}　·　${clock(s.time)}　·　第 ${s.wave} / ${l.waves.length} 波</div><h2>战斗暂停</h2>
  <p>♫　${themes[l.chapter]}<br>祝福时间　${(l.blessings||[180,360,480]).map(clock).join('　')}<br>已获祝福　${s.picked.map(k=>perks[k].name).join('、')||'暂无'}<br>挑战 · ${goalFor(battleIndex(),s.rules)}<br>${saveOK?'战局已保存':'存档不可用，请返回主菜单导出'}</p>
- ${s.rules<6?'<div class="formNote">这是旧版战局。重新配队并开战后，远程英雄和新版领主才会生效。</div>':''}
+ ${s.relic?'<div class="formNote">'+landmarks[l.chapter].hint+' 本局已启动 '+s.relic.uses+' 次。</div>':''}
+ ${s.rules<7?'<div class="formNote">旧战局保留原有规则。新开一局即可选用八位远程英雄。</div>':''}
  <div class="actions">${btn('help','玩法')+btn('book','图鉴')+btn('sound',soundLabel())}</div>
  <div class="actions">${btn('home','回主菜单')+btn('restart','重新配队','brick')+btn('close',tactical?'继续布阵':'继续战斗','gold')}</div>`,'close')
 }
@@ -315,13 +333,14 @@ function forecast(w){
  const event=l.events.find(e=>s.time>=e.at&&s.time<e.end)
  const next=l.events.find(e=>e.at>s.time&&e.at<=s.time+10)
  const describe=e=>(e.rows.length===5?'全路':'第 '+e.rows.map(a=>a+1).join('、')+' 路')+
-  ({haste:'敌人加速',bounty:'赏金翻倍',fog:'射程缩短',flood:'暂停部署'})[e.kind]
+  ({haste:'敌人加速',bounty:'赏金翻倍',fog:'射程缩短',flood:'暂停部署',blizzard:e===event&&s.relic?.active?'暴雪已抵御':'暴雪降攻速',aegis:'星盾增援'})[e.kind]
  const hints=[]
  if(tactical)hints.push(touch?'布阵中 · 点继续开战':'布阵中 · 空格继续')
  if(event)hints.push(describe(event)+' '+Math.ceil(event.end-s.time)+'s')
  if(next)hints.push(Math.ceil(next.at-s.time)+' 秒后'+describe(next))
  if(!event&&!next){
   if(chosen)hints.push(skills[chosen]?'点目标位置释放'+skills[chosen].name:units[chosen].name+' · '+units[chosen].desc)
+  else if(s.relic&&s.time<20&&!s.relic.uses)hints.push('点'+landmarks[l.chapter].name+(touch?'':'或按 F')+'派英雄前往 · '+landmarks[l.chapter].go+(l.chapter===6?'需停留 2 秒':''))
   else if(l===levels[0]&&s.time<26&&s.unlocked.includes('mill')&&!s.towers.length)hints.push('点下方磨坊，再点最左一列的空地')
   else if(l===levels[0]&&s.time<26&&s.unlocked.includes('ranger')&&!s.towers.some(a=>a.type==='ranger'))hints.push('点弓手，再点中路第二列')
   else if(s.wave===l.waves.length&&s.cursor===spawnList.length)hints.push('最后一批已出动 · 剩余 '+s.mobs.length+' 名敌人')
@@ -329,11 +348,26 @@ function forecast(w){
  }
  return hints.join('　｜　')
 }
+// Use an ordinary movement command so a replay takes exactly the same path.
+function visitSite(target){
+ if(!s?.relic||s.status!=='play')return
+ if(s.hero.respawn)return toast('英雄正在复活')
+ const distance=([c,r])=>Math.hypot(s.hero.x-c-.5,s.hero.y-r-.5)
+ const [col,row]=target||[...l.sites].sort((a,b)=>distance(a)-distance(b))[0]
+ send({type:'move',x:col+.5,y:row+.5})
+ if(tactical)toast('继续战斗后，英雄将前往'+landmarks[l.chapter].name)
+}
 function refresh(){
  const h=s.hero,w=l.waves[s.wave-1]
  const set=(id,txt)=>{const a=$(id);if(a.textContent!==String(txt))a.textContent=txt}
  set('coins',s.coins);set('hp',s.hp+' / '+s.maxHp);set('clock',clock(s.time))
  $('defense').classList.toggle('critical',s.hp<=s.maxHp/4)
+ if(s.relic){
+  const {active,cd,charge}=s.relic,site=landmarks[l.chapter],button=$('relic')
+  button.classList.toggle('active',active>0)
+  button.classList.toggle('ready',!cd)
+  set('relicState',active?site.active+Math.ceil(active)+'s':cd?'冷却'+Math.ceil(cd)+'s':charge>=1.99?'待敌':charge?'蓄能'+Math.floor(charge*50)+'%':(touch?'':'F ')+site.go)
+ }
  set('level',h.respawn?'复活 '+Math.ceil(h.respawn)+'s':'Lv.'+h.level+'　'+Math.ceil(h.hp)+' / '+h.maxHp)
  set('wave',s.wave+' / '+l.waves.length+'　'+w.name)
  $('progress').style.width=Math.min(100,100*s.time/spawnList.at(-1).t)+'%'
@@ -370,7 +404,7 @@ function inspect(t){
  </div><div class="actions">${upgrade+btn('sell','出售 '+sellValue(t)+' 金','brick small')}</div>`)
  pop.hidden=false
 }
-const heroArt=['allies','items','heroes','frontier']
+const heroArt=['allies','items','heroes','frontier','realms']
 const armyArt=[...heroArt,'melee']
 const battleArt=i=>[...armyArt,'foes','field'+levels[i].chapter,'forms']
 function preload(i){
@@ -398,9 +432,9 @@ function waitForArt(files,code){
 function action(code){
  const [op,id,preset]=code.split(':'),i=Number(id)
  const files=op==='start'?battleArt(i):op==='resume'?battleArt(battleIndex()):
-  op==='showLord'?battleArt(foes.indexOf(id)*3+2):op==='preview'?[...heroArt,'foes','field1']:op==='guide'?heroArt:['prepare','book'].includes(op)?armyArt:
-  op==='forms'?['allies','items','forms','melee']:op==='map'?['foes']:op==='enemy'?['foes','frontier']:
-  ['quick','brief'].includes(op)?['foes','frontier','items']:null
+  op==='showLord'?battleArt(foes.indexOf(id)*3+2):op==='preview'?[...heroArt,'foes','field'+previewLevel(previewHero).chapter]:op==='guide'?heroArt:['prepare','book'].includes(op)?armyArt:
+  op==='forms'?['allies','items','forms','melee']:op==='map'?['foes','realms']:op==='enemy'?['foes','frontier','realms']:
+  ['quick','brief'].includes(op)?['foes','frontier','items','realms']:null
  if(files&&waitForArt(files,code))return
  if(op==='brief'||op==='prepare')preload(i)
  if(op==='quick'&&next()>=0)preload(next())
@@ -442,6 +476,7 @@ function action(code){
  }
  case 'sound':profile.audio=!profile.audio;save();audio()
   document.querySelectorAll('[data-code=sound]').forEach(b=>b.textContent=soundLabel());return
+ case 'relic':return visitSite()
  case 'tactical':return togglePlanning()
  case 'speed':speed=3-speed;battle.querySelector('[data-code=speed]').textContent=speed+'×';return
  case 'card':return select(id)
@@ -510,6 +545,8 @@ field.onpointerdown=e=>{
  if(e.button!==0)return
  if(skills[chosen])return skill(chosen,true)
  if(chosen)return send({type:'build',id:chosen,col,row})
+ const site=l.sites?.find(([x,y])=>col===x&&row===y)
+ if(site)return visitSite(site)
  if(e.pointerType==='touch'&&!tactical){
   const hit=targetAt(s,hover)
   if(hit)return send({type:'focus',uid:hit.uid})
@@ -519,7 +556,7 @@ field.onpointerdown=e=>{
  if(pin)return clearPick()
  if(e.pointerType==='touch'&&!tactical)send({type:'move',...aim})
 }
-const keyName=e=>/^Key[WASDQER]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase()
+const keyName=e=>/^Key[WASDQERF]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase()
 document.addEventListener('keydown',e=>{
  if(!$('loading').hidden||e.ctrlKey||e.metaKey||e.altKey)return
  const k=keyName(e)
@@ -529,12 +566,13 @@ document.addEventListener('keydown',e=>{
   return
  }
  if(s?.status!=='play'||(k===' '&&e.target?.tagName==='BUTTON'))return
- if(k!==' '&&k!=='escape'&&!/^[wasdqer1-8]$/.test(k))return
+ if(k!==' '&&k!=='escape'&&!/^[wasdqerf1-8]$/.test(k))return
  e.preventDefault()
  if(e.repeat)return
  interacted=true;audio();keys.add(k)
  if(k==='escape'){if(chosen||pin)clearPick();else pause()}
  else if(k===' ')togglePlanning()
+ else if(k==='f')visitSite()
  else if(['q','e','r'].includes(k))skill(k,true)
  else if(/^[1-8]$/.test(k))select(s.unlocked[+k-1])
 })
@@ -550,8 +588,12 @@ window.addEventListener('focus',()=>{if(ctx)audio()})
 function tick(){
  const dx=Number(keys.has('d'))-Number(keys.has('a')),dy=Number(keys.has('s'))-Number(keys.has('w'))
  if(v.dx!==dx||v.dy!==dy){v={dx,dy};log({type:'keys',dx,dy})}
- const kills=s.kills,hp=s.hp,wave=s.wave,level=s.hero.level
+ const kills=s.kills,hp=s.hp,wave=s.wave,level=s.hero.level,uses=s.relic?.uses
  step(s,v,1/30);profile.run.tick++
+ if(s.relic&&s.relic.uses!==uses){
+  sound([0,0,0,0,410,570,830][l.chapter],.48,.06,'sine',1.5)
+  toast(['','','','','篝火已燃 · 全军加速，免疫暴雪','沙门已封 · 过门敌人减速','星雨落下 · 全屏破盾'][l.chapter])
+ }
  if(s.hp<hp){
   sound(180,.34,.09,'sawtooth',.4)
   if(!reduced?.matches)$('defense').querySelector('canvas').animate?.(
@@ -590,8 +632,8 @@ function openGalleryLink(){
  const link=window.location?.hash
  if(!link||screen==='battle')return
  const i=Math.max(0,next())
- const routes={'#melee':'prepare:'+i+':melee','#map':'map','#heroes':'guide:bear','#enemies':'enemy:air','#boss':'enemy:boss','#team':'prepare:'+i,'#forms':'forms:ranger'}
- const code=/^#[123]-1$/.test(link)?'brief:'+((Number(link[1])-1)*3):routes[link]
+ const routes={'#melee':'prepare:'+i+':melee','#map':'map','#heroes':'guide:snow','#enemies':'enemy:air','#boss':'enemy:boss','#team':'prepare:'+i,'#forms':'forms:ranger'}
+ const code=/^#[1-6]-1$/.test(link)?'brief:'+((Number(link[1])-1)*3):routes[link]
  if(!code)return
  // Refresh during a battle should offer Resume rather than reopening the shortcut.
  try{history.replaceState(null,'',location.href.split('#')[0])}
